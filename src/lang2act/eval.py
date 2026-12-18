@@ -28,6 +28,13 @@ import numpy as np
 import yaml
 
 from .ablate import AXES, Ablation
+from .baselines import (
+    BASELINE_EXECUTOR,
+    BASELINES,
+    SayCanPlanner,
+    make_baseline_planner,
+    run_saycan,
+)
 from .executor import EpisodeResult, run_command
 from .perception import (
     ROBUSTNESS_SWEEPS,
@@ -446,10 +453,11 @@ class RunConfig:
     allow_replan: bool = True
     asr: str = "none"
     constrain_vocab: bool = False
+    baseline: str = "lang2act"
 
     @property
     def label(self) -> str:
-        bits = [self.llm or "mock", self.perception]
+        bits = [self.baseline, self.llm or "mock", self.perception]
         if self.ablation:
             bits.append(self.ablation.label)
         if self.perturbation:
@@ -469,6 +477,7 @@ class RunConfig:
             "allow_replan": self.allow_replan,
             "asr": self.asr,
             "constrain_vocab": self.constrain_vocab,
+            "baseline": self.baseline,
         }
 
 
@@ -484,6 +493,7 @@ def run_eval(
     allow_replan: bool = True,
     asr: str = "none",
     constrain_vocab: bool = False,
+    baseline: str = "lang2act",
     out_dir: Path = DEFAULT_RESULTS,
     run_id: str | None = None,
     video_first_seed: bool = False,
@@ -502,6 +512,7 @@ def run_eval(
         allow_replan=allow_replan,
         asr=asr,
         constrain_vocab=constrain_vocab,
+        baseline=baseline,
     )
     validate_cases(cases, seeds)
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -510,7 +521,8 @@ def run_eval(
     if video_first_seed:
         (run_dir / "videos").mkdir(exist_ok=True)
 
-    planner = Planner(make_backend(llm))
+    planner = make_baseline_planner(baseline, llm)
+    exec_opts = BASELINE_EXECUTOR[baseline]
     rows: list[EpisodeRow] = []
     reports: list[Any] = []
     transcripts: list[Transcript] = []
@@ -531,18 +543,37 @@ def run_eval(
                 # A different ASR seed per trial, so repeats sample different
                 # transcription errors rather than repeating one draw.
                 channel = make_asr(asr, seed=hash((case.id, seed, trial)) % 10_000)
-                result = run_command(
-                    case.command,
-                    seed=seed,
-                    cfg=case.config(seed),
-                    planner=planner,
-                    video=video,
-                    perception=perc,
-                    ablation=ablation,
-                    allow_replan=allow_replan and not ablation.no_replan,
-                    asr=None if asr in ("none", "") else channel,
-                    constrain_vocab=constrain_vocab,
-                )
+                if isinstance(planner, SayCanPlanner):
+                    # No whole-plan artefact exists in this baseline, so it has
+                    # its own episode loop; everything below the planner is the
+                    # same code.
+                    result = run_saycan(
+                        case.command,
+                        seed=seed,
+                        cfg=case.config(seed),
+                        planner=planner,
+                        perception=perc,
+                        video=video,
+                    )
+                else:
+                    result = run_command(
+                        case.command,
+                        seed=seed,
+                        cfg=case.config(seed),
+                        planner=planner,
+                        video=video,
+                        perception=perc,
+                        ablation=ablation,
+                        allow_replan=(
+                            allow_replan
+                            and not ablation.no_replan
+                            and exec_opts["allow_replan"]
+                        ),
+                        max_grasp_retries=exec_opts["max_grasp_retries"],
+                        verify=exec_opts["verify"],
+                        asr=None if asr in ("none", "") else channel,
+                        constrain_vocab=constrain_vocab,
+                    )
                 perc.close()
                 goal_ok, detail, progress = check_goal(case, seed, result)
                 layer = failure_layer(case, result, goal_ok)
@@ -696,6 +727,7 @@ def summarise(
         "run_id": run_id,
         "model": getattr(planner.backend, "model", "") or planner.backend.name,
         "backend": planner.backend.name,
+        "baseline": cfg.baseline,
         "config": cfg.as_dict(),
         "condition": cfg.label,
         "seeds_per_command": cfg.seeds,
@@ -915,6 +947,7 @@ def run_sweep(
             allow_replan=cond.allow_replan,
             asr=cond.asr,
             constrain_vocab=cond.constrain_vocab,
+            baseline=cond.baseline,
             out_dir=root,
             run_id=f"cond{i:02d}",
             quiet=quiet,
@@ -987,6 +1020,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="snap transcript tokens to the scene's object vocabulary (the mitigation)",
     )
     p.add_argument(
+        "--baseline", default="lang2act", choices=BASELINES,
+        help="which planner to run: lang2act | saycan | cap | openloop",
+    )
+    p.add_argument(
+        "--baseline-study", action="store_true",
+        help="run every baseline over the same cases and compare",
+    )
+    p.add_argument(
         "--voice-study", action="store_true",
         help="sweep the WER curve on the content and function channels, with and "
              "without vocabulary-constrained decoding",
@@ -1035,6 +1076,7 @@ def main(argv: list[str] | None = None) -> int:
         seeds=args.seeds,
         asr=args.asr,
         constrain_vocab=args.constrain_vocab,
+        baseline=args.baseline,
     )
 
     conditions: list[RunConfig] | None = None
@@ -1048,6 +1090,10 @@ def main(argv: list[str] | None = None) -> int:
         conditions = [
             RunConfig(**{**vars(base), "perception": "oracle"}),
             RunConfig(**{**vars(base), "perception": "vision"}),
+        ]
+    elif args.baseline_study:
+        conditions = [
+            RunConfig(**{**vars(base), "baseline": b}) for b in BASELINES
         ]
     elif args.voice_study:
         conditions = [RunConfig(**{**vars(base), "asr": "none"})]
@@ -1087,6 +1133,7 @@ def main(argv: list[str] | None = None) -> int:
         perturbation=base.perturbation,
         asr=args.asr,
         constrain_vocab=args.constrain_vocab,
+        baseline=args.baseline,
         out_dir=args.out,
         run_id=args.run_id,
         video_first_seed=args.video,

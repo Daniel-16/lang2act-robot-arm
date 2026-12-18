@@ -507,6 +507,11 @@ class OllamaBackend(LLMBackend):
                 "model": self.model,
                 "stream": False,
                 "format": "json",
+                # Keep the weights resident between calls. Without this Ollama
+                # unloads after a few idle minutes and every episode pays the
+                # model-load cost again, which on this hardware is comparable to
+                # the generation itself.
+                "keep_alive": os.environ.get("LANG2ACT_OLLAMA_KEEP_ALIVE", "2h"),
                 "options": {
                     k: v
                     for k, v in {

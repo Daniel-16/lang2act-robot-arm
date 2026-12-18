@@ -119,7 +119,12 @@ class Executor:
         ablation: Ablation | None = None,
         max_grasp_retries: int = 2,
         allow_replan: bool = True,
+        verify: bool = True,
     ) -> None:
+        #: When False, a failed postcondition is recorded but the plan keeps
+        #: going. This is the `openloop` baseline: most naive LLM-to-robot
+        #: pipelines never check that a step did what it claimed.
+        self.verify = verify
         self.robot = robot
         self.skills = skills or Skills(robot)
         self.perception: PerceptionBackend = perception or OraclePerception()
@@ -194,6 +199,9 @@ class Executor:
             record = self._run_step(step, i, attempt=1)
             records.append(record)
             if record.ok:
+                continue
+            if not self.verify:
+                # Open loop: note it and carry on as if it had worked.
                 continue
 
             if not (self.allow_replan and self.planner and command):
@@ -329,6 +337,7 @@ def run_command(
     ablation: Ablation | None = None,
     asr: ASRChannel | None = None,
     constrain_vocab: bool = False,
+    verify: bool = True,
 ) -> EpisodeResult:
     """Plan and execute one natural-language command. Builds its own scene."""
     cfg = cfg or SceneConfig(seed=seed)
@@ -352,6 +361,7 @@ def run_command(
         ablation=ablation,
         allow_replan=allow_replan,
         max_grasp_retries=max_grasp_retries,
+        verify=verify,
     )
 
     result = EpisodeResult(command=command, seed=cfg.seed, outcome="failure")
