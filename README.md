@@ -1,6 +1,6 @@
 # Lang2Act
 
-**A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and — the point — tells you *which layer* got it wrong when it doesn't.**
+**A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and, crucially, tells you *which layer* got it wrong when it doesn't.**
 
 ![Demo reel](./docs/demo-reel.gif)
 
@@ -18,7 +18,7 @@ Outcome: success.
 
 Language-conditioned manipulation is usually scored with a single aggregate success rate, which does not say whether the **speech**, the **perception**, the **planning** or the **control** broke. Lang2Act is a tabletop benchmark where every one of those four stages is independently instrumented and independently ablatable, so a failure can be attributed to a layer, and an error introduced at one stage can be traced as it propagates into the next.
 
-> **The LLM decides _what_, deterministic code decides _how_, the simulator decides _whether it worked_ — and the harness decides _who is to blame_.**
+> **The LLM decides _what_, deterministic code decides _how_, the simulator decides _whether it worked_, and the harness decides _who is to blame_.**
 
 ---
 
@@ -47,7 +47,7 @@ Three questions, each with a measurable answer:
 | --- | --- | --- |
 | **C1** | How far does a **speech** error travel? Does a word error rate of *w* cost the same whichever words it hits? | [`--voice-study`](#c1-how-far-does-a-transcription-error-travel) |
 | **C2** | What does replacing oracle state with a **camera** cost, and which perception failure mode dominates? | [`--compare-perception`](#c2-what-does-a-camera-cost) |
-| **C3** | Where does the planner's apparent spatial competence actually **live** — in the model, or in the scene description it is handed? | [`--ablation-study`](#c3-where-does-the-competence-live) |
+| **C3** | Where does the planner's apparent spatial competence actually **live**: in the model, or in the scene description it is handed? | [`--ablation-study`](#c3-where-does-the-competence-live) |
 
 Each is a single ablation axis over a frozen command set, with everything below the planner held bit-identical, so a difference in success is attributable to the thing that changed and nothing else.
 
@@ -75,7 +75,7 @@ Five layers. Everything above a line can be wrong without breaking anything belo
    +---------------------+----------------------+
                          |  observation
    +---------------------v----------------------+
-   |  PLANNER  (the LLM — allowed to be wrong)   |   planner.py
+   |  PLANNER  (the LLM, allowed to be wrong)    |   planner.py
    +---------------------+----------------------+
                          |  JSON
    +---------------------v----------------------+
@@ -96,7 +96,7 @@ Five layers. Everything above a line can be wrong without breaking anything belo
    +--------------------------------------------+
 ```
 
-**The believed pose is what the arm reaches for.** `Skills._pos` is routed through perception, so a 2 cm pose error makes the fingers close on an edge and the grasp postcondition fails *for real*. Postconditions and goal checks deliberately keep reading ground truth, because the simulator — not the camera — decides whether it worked.
+**The believed pose is what the arm reaches for.** `Skills._pos` is routed through perception, so a 2 cm pose error makes the fingers close on an edge and the grasp postcondition fails *for real*. Postconditions and goal checks deliberately keep reading ground truth, because the simulator, not the camera, decides whether it worked.
 
 ### The plan schema
 
@@ -115,7 +115,7 @@ The planner may only return this shape. Object names are checked against an enum
 }
 ```
 
-`status` is `plan`, `clarify` (ambiguous — the question is asked, **nothing moves**) or `infeasible` (impossible — the reason is reported, **nothing moves**).
+`status` is `plan`, `clarify` (ambiguous: the question is asked, **nothing moves**) or `infeasible` (impossible: the reason is reported, **nothing moves**).
 
 ### The skill contract
 
@@ -129,7 +129,7 @@ Each skill returns `{ok, reason}` and proves its own effect from simulator state
 | `place(target \| relation+reference)` | object horizontally inside the target **and** still held |
 | `release()` | object out of the gripper, settled inside the target `place` aimed at |
 
-Failure reasons are a closed vocabulary — `unreachable`, `motion_error`, `grasp_slip`, `object_dropped`, `place_blocked`, `not_in_target`, `object_stuck`, `unknown_object`, `not_graspable`, `already_holding`, `nothing_held` — so failures group.
+Failure reasons are a closed vocabulary (`unreachable`, `motion_error`, `grasp_slip`, `object_dropped`, `place_blocked`, `not_in_target`, `object_stuck`, `unknown_object`, `not_graspable`, `already_holding`, `nothing_held`), so failures group.
 
 ---
 
@@ -193,13 +193,13 @@ lang2act eval --seeds 1 --llm anthropic:claude-opus-5-5
 | `anthropic[:model]` | Claude via the official SDK | structured output, so plans are schema-valid by construction |
 | `openai[:model]` | OpenAI chat completions | JSON mode |
 | `ollama[:model]` | a local model | no API key, no network. Responses are cached on disk by default, because CPU inference costs minutes per call |
-| `mock` *(default)* | a rule-based stand-in | **not a language model** — a control, never a result |
+| `mock` *(default)* | a rule-based stand-in | **not a language model**; a control, never a result |
 
 #### About the `mock` planner
 
 `mock` is a deterministic regex stand-in that pattern-matches commands instead of understanding them. It exists so the executor, skills, perception, goal checks and the whole harness can be developed and run with no API key and no network.
 
-**Its success rate is not a language result.** It was written against the same categories it is scored on. Read the mock row as a measurement of the *robot stack* — IK, grasping, placement, verification, goal checks — and nothing else. It is also unusually brittle to word substitution, which makes it a poor proxy in the voice study specifically.
+**Its success rate is not a language result.** It was written against the same categories it is scored on. Read the mock row as a measurement of the *robot stack* (IK, grasping, placement, verification, goal checks) and nothing else. It is also unusually brittle to word substitution, which makes it a poor proxy in the voice study specifically.
 
 ---
 
@@ -219,29 +219,29 @@ lang2act eval --sweep lighting                   # a robustness curve
 | | commands | categories | why |
 | --- | --- | --- | --- |
 | `eval/commands.yaml` | 30 | simple, paraphrase, relational, multi, ambiguous, infeasible | **v1.** Frozen, still reported, the comparison point. |
-| `eval/commands_v2.yaml` | 146 | the above **plus** long_horizon, negation, counting, ordering, underspecified | **v2.** v1 saturated — the robot stack scores 100% on it, so it can no longer separate one planner from another. |
+| `eval/commands_v2.yaml` | 146 | the above **plus** long_horizon, negation, counting, ordering, underspecified | **v2.** v1 saturated: the robot stack scores 100% on it, so it can no longer separate one planner from another. |
 
 The v2 additions are chosen to discriminate:
 
-- **long_horizon** — chained sub-tasks, scored CALVIN-style by *sub-tasks completed in sequence*. An all-or-nothing score on a four-step chain mostly measures whether step one worked.
-- **negation** — *"everything except the red one"*. Over-inclusion is a failure, not a near miss.
-- **counting** — *"two cubes"*. Both "all" and "one" are wrong.
-- **ordering** — *"red before green"*, checked against the release order in the episode log.
-- **underspecified** — only one referent exists, so asking is over-caution rather than safety. This is the **mirror of `ambiguous`**, and the two together are what separate appropriate caution from refusing to act. No other category in the set can see over-refusal.
+- **long_horizon**: chained sub-tasks, scored CALVIN-style by *sub-tasks completed in sequence*. An all-or-nothing score on a four-step chain mostly measures whether step one worked.
+- **negation**: *"everything except the red one"*. Over-inclusion is a failure, not a near miss.
+- **counting**: *"two cubes"*. Both "all" and "one" are wrong.
+- **ordering**: *"red before green"*, checked against the release order in the episode log.
+- **underspecified**: only one referent exists, so asking is over-caution rather than safety. This is the **mirror of `ambiguous`**, and the two together are what separate appropriate caution from refusing to act. No other category in the set can see over-refusal.
 
 Goals are machine-checkable and independent of the executor. Superlatives ("the cube nearest the bowl") resolve against the **starting** layout, so the goal is fixed before the episode runs and cannot drift as the robot moves things. A guard rejects degenerate cases before any run starts.
 
 ### Every rate carries an interval
 
-Success rates are binomial proportions over a finite number of episodes, so every one gets a **Wilson score interval**. 30/30 is reported as `100.0% [88.6, 100.0]`, not as certainty — the normal approximation would give `[1.0, 1.0]`, which is the one claim the project must not make. Comparisons between conditions carry a two-proportion test, because at this sample size "is this gap real?" needs asking before anything goes in a write-up.
+Success rates are binomial proportions over a finite number of episodes, so every one gets a **Wilson score interval**. 30/30 is reported as `100.0% [88.6, 100.0]`, not as certainty. The normal approximation would give `[1.0, 1.0]`, which is the one claim the project must not make. Comparisons between conditions carry a two-proportion test, because at this sample size "is this gap real?" needs asking before anything goes in a write-up.
 
 ### Failure attribution
 
 Every failure is assigned to one layer:
 
-- **perception** — the camera lost, moved or invented an object. *In v1 this was 0 by construction*; with `--perception vision` it is real.
-- **planner** — a schema-invalid plan, a plan naming the wrong object, the wrong status (executing an ambiguous command, refusing a feasible one), **or every step verifying while the goal went unmet**, which means the plan was wrong.
-- **controller** — a good plan the arm failed to carry out.
+- **perception**: the camera lost, moved or invented an object. *In v1 this was 0 by construction*; with `--perception vision` it is real.
+- **planner**: a schema-invalid plan, a plan naming the wrong object, the wrong status (executing an ambiguous command, refusing a feasible one), **or every step verifying while the goal went unmet**, which means the plan was wrong.
+- **controller**: a good plan the arm failed to carry out.
 
 ---
 
@@ -249,12 +249,12 @@ Every failure is assigned to one layer:
 
 Reproduce everything in this section that does not need a language model with `make reproduce` (~15 minutes, four cores).
 
-### Phase 1 — IK and scripted pick (no LLM, no perception)
+### Phase 1: IK and scripted pick (no LLM, no perception)
 
 | Metric | Result | Gate |
 | --- | --- | --- |
-| Reachable targets | 100/100 | — |
-| Mean TCP error | **0.42 – 0.66 mm** | < 5 mm |
+| Reachable targets | 100/100 | n/a |
+| Mean TCP error | **0.42–0.66 mm** | < 5 mm |
 | Max TCP error | **1.27 mm** | < 5 mm |
 | Scripted pick, all cubes, seeds 0–4 | **5/5 PASS** | all cubes in the bowl |
 
@@ -271,7 +271,7 @@ Colour-threshold detector on a depth-gated workspace volume, front camera, 6 sce
 | `blue_cube` | 6 | 5.17 ±0.40 mm | 5.95 mm |
 | **all** | 18 | **5.44 ±0.30 mm** | **6.80 mm** |
 
-Zero missed and zero hallucinated detections on the clean condition. Regions (the bowl) are static furniture with a known pose and are never scored — claiming detection accuracy for them would be a lie.
+Zero missed and zero hallucinated detections on the clean condition. Regions (the bowl) are static furniture with a known pose and are never scored; claiming detection accuracy for them would be a lie.
 
 ### Robustness: the lighting cliff
 
@@ -282,11 +282,11 @@ Zero missed and zero hallucinated detections on the clean condition. Regions (th
 | 0.40 | 3/3 | 5.1 mm | 0 |
 | 0.25 | 3/3 | 5.7 mm | 0 |
 | **0.15** | 3/3 | **209.3 mm** | **5** |
-| 0.05 | 0/3 | — | 0 |
+| 0.05 | 0/3 | n/a | 0 |
 
-The interesting row is 0.15: detection does not degrade gracefully, it **hallucinates** — dark pixels desaturate, hue becomes noise, and the detector reports confident nonsense before it reports nothing. A system that trusted detection counts alone would not notice.
+The interesting row is 0.15: detection does not degrade gracefully, it **hallucinates**: dark pixels desaturate, hue becomes noise, and the detector reports confident nonsense before it reports nothing. A system that trusted detection counts alone would not notice.
 
-> This curve was wrong in the first implementation. The scene is lit by MuJoCo's default *headlight* as well as by light objects, and only the light objects were being dimmed — so every "dark" condition was fully lit and the axis appeared not to matter. Caught by a test that asserted darkness must cost something.
+> This curve was wrong in the first implementation. The scene is lit by MuJoCo's default *headlight* as well as by light objects, and only the light objects were being dimmed, so every "dark" condition was fully lit and the axis appeared not to matter. Caught by a test that asserted darkness must cost something.
 
 ### End-to-end, both sets, `mock` control
 
@@ -301,7 +301,7 @@ The `underspecified` row is worth singling out: the scene contains exactly one c
 
 ### With a real model
 
-`ollama:deepseek-r1:latest` (7.6B, Q4_K_M) on four CPU cores. **These runs are still accumulating** — about 2–4 minutes per episode on this hardware. Run `make studies` to fill them in; results land in `results/` and are resumable, since every response is cached.
+`ollama:deepseek-r1:latest` (7.6B, Q4_K_M) on four CPU cores. **These runs are still accumulating**, at about 2–4 minutes per episode on this hardware. Run `make studies` to fill them in; results land in `results/` and are resumable, since every response is cached.
 
 The failure mode that has already shown up is the one the layer attribution exists to catch:
 
@@ -326,10 +326,10 @@ Each is one command, and each writes its own comparison table with intervals and
 lang2act eval --voice-study --category simple
 ```
 
-Speech enters through a **controlled error channel** rather than a microphone, because a curve needs points you choose and real audio cannot be asked to sit at exactly 10%, 20% and 30% WER. Errors are drawn from a phonetic confusion table — `red`→`read`, `bowl`→`ball`, `cube`→`cub` — split into two deliberately disjoint halves:
+Speech enters through a **controlled error channel** rather than a microphone, because a curve needs points you choose and real audio cannot be asked to sit at exactly 10%, 20% and 30% WER. Errors are drawn from a phonetic confusion table (`red`→`read`, `bowl`→`ball`, `cube`→`cub`), split into two deliberately disjoint halves:
 
-- **content** — object nouns, colours, relations. These are the words the plan schema validates against.
-- **function** — articles, prepositions, verbs. These raise WER without touching any reference the planner needs.
+- **content**: object nouns, colours, relations. These are the words the plan schema validates against.
+- **function**: articles, prepositions, verbs. These raise WER without touching any reference the planner needs.
 
 Comparing the two **at matched WER** is the experiment. `WhisperASR` runs the same pipeline on real audio to validate one point on the curve; it is not the instrument.
 
@@ -347,7 +347,7 @@ lang2act eval --compare-perception --seeds 3
 lang2act eval --sweep lighting          # and depth_noise, rgb_noise, camera_jitter, distractors
 ```
 
-Perception is **described** once per planning step; poses are **re-rendered whenever the simulator has advanced**, so the arm never reaches for where a cube used to be. That is not closed-loop visual servoing — nothing re-renders mid-trajectory — and the distinction is stated rather than blurred.
+Perception is **described** once per planning step; poses are **re-rendered whenever the simulator has advanced**, so the arm never reaches for where a cube used to be. That is not closed-loop visual servoing (nothing re-renders mid-trajectory), and the distinction is stated rather than blurred.
 
 The default detector needs no downloads and runs in milliseconds on CPU. An open-vocabulary detector (OWLv2-class, prompted with the command's own nouns) is implemented behind the same interface for machines that can afford the weights and the forward pass.
 
@@ -366,7 +366,7 @@ lang2act eval --ablation-study --category relational --category simple
 | `--ablate no_validator` | the scene-binding check and the repair round-trip | how often the validator is what saves the run |
 | `--ablate no_replan` | the single re-plan | recovery's contribution |
 
-`no_scene` and `shuffled_names` are the two that bite. **If the system still scores well with no scene description at all, the benchmark is measuring layout priors** — and reporting that is a result, not a failure.
+`no_scene` and `shuffled_names` are the two that bite. **If the system still scores well with no scene description at all, the benchmark is measuring layout priors**, and reporting that is a result, not a failure.
 
 > The `mock` control is useless for this study by construction: it reads the command and ignores the observation, so every ablation leaves it unchanged. These flags only mean anything with a real model.
 
@@ -425,7 +425,7 @@ Each cost time to discover, so it is written down.
 - **`gravcomp=1` on the arm bodies.** Without it the arm sags 6–8 mm below its IK target.
 - **Perception gates on a known workspace volume before segmenting.** MuJoCo's skybox is blue and its floor is grey-blue; without the depth gate both segment as "a blue cube". Back-projecting every pixel once is cheaper than reasoning about the background per blob.
 - **Perceived poses drive commands; ground truth judges outcomes.** `Skills._pos` is the single chokepoint for the former, `Skills._truth_pos` for the latter.
-- **The oracle exposes *no* pose source**, so skills read live simulator state. A snapshot is wrong even for the oracle: after the first cube is placed, the second placement needs to know where the first actually ended up. *(This was a real regression — it turned multi-object placement from 100% to 0%.)*
+- **The oracle exposes *no* pose source**, so skills read live simulator state. A snapshot is wrong even for the oracle: after the first cube is placed, the second placement needs to know where the first actually ended up. *(This was a real regression: it turned multi-object placement from 100% to 0%.)*
 - **`+y` is the robot's left, `+x` is away from the base, `z = 0` is the table top.** Stated in the prompt and used by every relational goal check.
 
 ---
@@ -433,13 +433,13 @@ Each cost time to discover, so it is written down.
 ## Limitations
 
 - **No real hardware, no ROS, no sim-to-real.** Contact parameters are tuned for a stable sim, not matched to a real Panda. This project makes an instrumentation and evaluation claim, which does not need hardware to be valid; it makes no policy-learning or transfer claim, which would.
-- **The default detector is calibrated to the scene's known colours.** It is a deliberate choice — zero downloads, milliseconds on CPU, and it degrades measurably — but it is not open-vocabulary recognition. The OWLv2 path exists for machines that can run it.
+- **The default detector is calibrated to the scene's known colours.** It is a deliberate choice (zero downloads, milliseconds on CPU, and it degrades measurably), but it is not open-vocabulary recognition. The OWLv2 path exists for machines that can run it.
 - **Perception is not closed-loop.** Poses refresh when the simulator advances, not during a trajectory.
 - **The spoken set is synthetic by default.** The controlled channel is the measuring instrument; real-audio numbers depend entirely on hardware, so they are measured, never cited.
 - **No learned policies.** Everything below the planner is scripted.
 - **Collision avoidance is not planned.** Motions are straight joint-space interpolations at a fixed carry height; the tracking check catches clipping as `motion_error` rather than preventing it.
 - **`place` relations are fixed 12 cm offsets.** "Left of" means 12 cm in `+y`, not "adjacent and aligned".
-- **The workspace is small** — roughly `x ∈ [0.34, 0.62]`, `y ∈ [-0.32, 0.32]`.
+- **The workspace is small**, roughly `x ∈ [0.34, 0.62]`, `y ∈ [-0.32, 0.32]`.
 - **The headline language numbers depend on which model plans**, and on this hardware a 7B local model is what is affordable. Latency and cost are reported per condition so the trade-off is visible.
 
 ---
@@ -460,4 +460,4 @@ Each cost time to discover, so it is written down.
 
 ## License
 
-Apache 2.0 — see [LICENSE](./LICENSE). The Franka Panda model is from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) and carries its own license.
+Apache 2.0; see [LICENSE](./LICENSE). The Franka Panda model is from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) and carries its own license.

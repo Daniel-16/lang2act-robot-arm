@@ -14,7 +14,7 @@ jobs:
       matrix:
         python-version: ["3.10", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: false
 
@@ -28,7 +28,7 @@ jobs:
           mkdir -p third_party
           mv tp third_party/mujoco_menagerie
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -54,7 +54,7 @@ jobs:
     # The eval harness itself must run end to end, not just the unit tests.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Sparse-checkout the Panda model
         run: |
           git clone --filter=blob:none --sparse --depth 1 \
@@ -62,7 +62,7 @@ jobs:
           git -C tp sparse-checkout set franka_emika_panda
           rm -rf third_party/mujoco_menagerie && mkdir -p third_party
           mv tp third_party/mujoco_menagerie
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
