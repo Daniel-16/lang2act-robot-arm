@@ -44,19 +44,15 @@ import time
 from dataclasses import dataclass, field
 from typing import Any
 
-import numpy as np
-
 from .planner import (
     LLMBackend,
     LLMResponse,
-    Plan,
     PlanAttempt,
     PlanError,
     Planner,
     Step,
     extract_json,
     make_backend,
-    validate_plan,
 )
 from .scene import SceneInfo, object_pos
 from .skills import RELATIONS
@@ -342,7 +338,7 @@ class CodeAsPoliciesBackend(LLMBackend):
         self.model = self.inner.model
         self.info: SceneInfo | None = None
 
-    def bind(self, info: SceneInfo) -> "CodeAsPoliciesBackend":
+    def bind(self, info: SceneInfo) -> CodeAsPoliciesBackend:
         self.info = info
         return self
 

@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterable, Sequence
 
 import mink
 import mujoco
@@ -132,7 +132,7 @@ class Robot:
     @classmethod
     def from_config(
         cls, cfg: SceneConfig | None = None, *, hooks: Sequence[StepHook] = ()
-    ) -> "Robot":
+    ) -> Robot:
         cfg = cfg or SceneConfig()
         model, data, info = build_scene(cfg, with_objects=True)
         ik_model, _, _ = build_scene(cfg, with_objects=False)
@@ -239,7 +239,7 @@ class Robot:
         tasks = [self._frame_task, self._posture_task]
         pos_err = ori_err = float("inf")
         used = 0
-        for used in range(1, max_iters + 1):
+        for used in range(1, max_iters + 1):  # noqa: B007 -- read after the loop
             vel = mink.solve_ik(
                 self._conf, tasks, dt, IK_SOLVER, damping=1e-3, limits=self._limits
             )

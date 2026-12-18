@@ -42,8 +42,9 @@ from .perception import (
     make_perception,
     summarise_reports,
 )
-from .planner import Planner, make_backend
-from .stats import Interval, two_proportion_p, wilson
+from .planner import Planner
+from .scene import SceneConfig, sample_layout
+from .stats import two_proportion_p, wilson
 from .voice import (
     WER_SWEEP,
     Transcript,
@@ -51,8 +52,6 @@ from .voice import (
     make_asr,
     summarise_transcripts,
 )
-
-from .scene import SceneConfig, sample_layout
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_COMMANDS = REPO_ROOT / "eval" / "commands.yaml"
@@ -652,7 +651,7 @@ def run_eval(
     return summary
 
 
-def _wer_from(entry: dict[str, Any] | None) -> "WERResult | None":
+def _wer_from(entry: dict[str, Any] | None) -> WERResult | None:
     """Rebuild a real WERResult from its logged dict, not a stand-in object."""
     if not entry:
         return None
@@ -776,10 +775,10 @@ def summarise(
         # Which episodes failed *and* had a corrupted object name: the expensive
         # kind of transcription error, as opposed to a mangled article.
         content_fail = sum(
-            1 for r, t in zip(rows, transcripts) if not r.goal_ok and t.content_hits
+            1 for r, t in zip(rows, transcripts, strict=True) if not r.goal_ok and t.content_hits
         )
         other_fail = sum(
-            1 for r, t in zip(rows, transcripts) if not r.goal_ok and not t.content_hits
+            1 for r, t in zip(rows, transcripts, strict=True) if not r.goal_ok and not t.content_hits
         )
         out["speech"]["failures_with_content_errors"] = content_fail
         out["speech"]["failures_without_content_errors"] = other_fail

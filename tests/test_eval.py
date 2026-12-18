@@ -18,7 +18,6 @@ from lang2act.eval import (
 from lang2act.executor import EpisodeResult
 from lang2act.scene import SceneConfig, sample_layout
 
-
 # --------------------------------------------------------------------------- #
 # The frozen set
 # --------------------------------------------------------------------------- #

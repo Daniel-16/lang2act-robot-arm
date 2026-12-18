@@ -35,8 +35,9 @@ interface; see ``OpenVocabDetector``.
 from __future__ import annotations
 
 import os
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, fields
-from typing import Any, Callable, Iterable
+from typing import Any
 
 import numpy as np
 
@@ -149,7 +150,7 @@ class CameraModel:
     mat: np.ndarray  # (3,3) camera-to-world rotation
 
     @classmethod
-    def from_model(cls, model, data, camera: str, width: int, height: int) -> "CameraModel":
+    def from_model(cls, model, data, camera: str, width: int, height: int) -> CameraModel:
         import mujoco
 
         cam_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, camera)
@@ -530,7 +531,7 @@ class OpenVocabDetector:
             target_sizes=torch.tensor([[rgb.shape[0], rgb.shape[1]]]),
         )[0]
         out: list[Detection] = []
-        for score, label, box in zip(res["scores"], res["labels"], res["boxes"]):
+        for score, label, box in zip(res["scores"], res["labels"], res["boxes"], strict=False):
             x0, y0, x1, y1 = (float(c) for c in box)
             u_c, v_c = (x0 + x1) / 2, (y0 + y1) / 2
             colour = prompts[0][int(label)].split()[1]

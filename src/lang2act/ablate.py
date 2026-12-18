@@ -16,7 +16,7 @@ is attributable to the information removed and nothing else.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 from typing import Any
 
 from .scene import SceneInfo
@@ -64,7 +64,7 @@ class Ablation:
         return bool(self.active)
 
     @classmethod
-    def from_names(cls, names: list[str] | tuple[str, ...] | None) -> "Ablation":
+    def from_names(cls, names: list[str] | tuple[str, ...] | None) -> Ablation:
         names = list(names or [])
         unknown = sorted(set(names) - set(AXES))
         if unknown:

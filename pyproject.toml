@@ -14,16 +14,25 @@ dependencies = [
     "mujoco>=3.2",
     "mink>=0.0.5",
     "numpy>=1.24",
+    "scipy>=1.10",          # connected components for the vision detector
     "pydantic>=2.5",
     "pyyaml>=6.0",
     "imageio>=2.31",
-    "imageio-ffmpeg>=0.4.9",
 ]
 
 [project.optional-dependencies]
 anthropic = ["anthropic>=0.40"]
 openai = ["openai>=1.40"]
-dev = ["pytest>=7.4"]
+# MP4 writing only. Kept out of the core install because it is a 68 MB wheel and
+# nothing in the evaluation path needs it -- the eval runs headless with no GL.
+video = ["imageio-ffmpeg>=0.4.9"]
+# Real speech. The synthetic WER channel, which is what the study measures with,
+# needs none of this.
+voice = ["faster-whisper>=1.0"]
+# The open-vocabulary detector. Multi-hundred-megabyte weights and seconds per
+# frame on CPU; the default colour detector needs no download.
+vision = ["transformers>=4.40", "torch>=2.2"]
+dev = ["pytest>=7.4", "mypy>=1.8", "ruff>=0.4"]
 
 [project.scripts]
 lang2act = "lang2act.cli:main"
@@ -35,3 +44,19 @@ where = ["src"]
 testpaths = ["tests"]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B008"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+warn_unused_ignores = false
+# The package is typed where it matters; third-party stubs for mujoco and mink
+# do not exist, so strict mode would only produce noise.
+check_untyped_defs = true

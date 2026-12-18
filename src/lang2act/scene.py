@@ -164,7 +164,7 @@ def sample_layout(cfg: SceneConfig) -> dict[str, np.ndarray]:
         bowl = np.array([0.48, 0.27])
         xs = np.linspace(cfg.cube_x_range[0], cfg.cube_x_range[1], len(cfg.cube_colors))
         layout = {"bowl": bowl}
-        for color, x in zip(cfg.cube_colors, xs):
+        for color, x in zip(cfg.cube_colors, xs, strict=False):
             layout[f"{color}_cube"] = np.array([float(x), -0.12])
         return layout
 

@@ -9,12 +9,12 @@ separately from *planning* and *control*.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 import numpy as np
 
-from .scene import SceneInfo, is_inside_region, object_pos
 from .robot import Robot
+from .scene import SceneInfo, is_inside_region, object_pos
 
 #: A pose lookup: name -> (3,) position, or None to fall back to ground truth.
 PoseSource = Callable[[str], "np.ndarray | None"] | None

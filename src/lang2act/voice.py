@@ -38,9 +38,10 @@ import re
 import shutil
 import subprocess
 import wave
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any
 
 from .scene import COLOR_SYNONYMS, SceneInfo
 

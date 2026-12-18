@@ -9,7 +9,6 @@ from lang2act.robot import Robot
 from lang2act.scene import is_inside_region
 from lang2act.skills import RELATIONS, Skills
 
-
 # --------------------------------------------------------------------------- #
 # Success paths
 # --------------------------------------------------------------------------- #

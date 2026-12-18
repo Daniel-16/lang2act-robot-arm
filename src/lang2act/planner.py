@@ -234,7 +234,7 @@ def validate_plan(
     return plan
 
 
-def _any_name(plan: "Plan") -> set[str]:
+def _any_name(plan: Plan) -> set[str]:
     """Every object name the plan mentions -- used to disable the enum check."""
     out: set[str] = set()
     for step in plan.steps:
@@ -566,7 +566,7 @@ class MockBackend(LLMBackend):
         self.info = info
         self.held: str | None = None
 
-    def bind(self, info: SceneInfo) -> "MockBackend":
+    def bind(self, info: SceneInfo) -> MockBackend:
         self.info = info
         return self
 

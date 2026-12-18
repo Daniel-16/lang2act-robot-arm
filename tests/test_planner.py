@@ -9,7 +9,6 @@ import pytest
 from lang2act.planner import (
     MAX_STEPS,
     MockBackend,
-    Plan,
     PlanError,
     Planner,
     extract_json,

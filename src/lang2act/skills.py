@@ -22,18 +22,19 @@ Failure reasons are a closed vocabulary -- the eval report groups by them:
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import numpy as np
 
+from .robot import Robot
 from .scene import (
     SceneInfo,
     is_inside_region,
     object_pos,
     object_yaw,
 )
-from .robot import Robot
 
 #: Relation -> (dx, dy) offset from the reference object, in metres.
 #: +y is the robot's left, +x is away from the robot base.
@@ -311,11 +312,19 @@ class Skills:
         over = np.array([goal[0], goal[1], max(self.CARRY_Z, goal[2] + 0.10)])
         res = self._goto(over, yaw=yaw, duration=1.8)
         if not res.ok:
-            return SkillResult(False, "place_blocked" if res.reason == "unreachable" else res.reason, res.info)
+            return SkillResult(
+                False,
+                "place_blocked" if res.reason == "unreachable" else res.reason,
+                res.info,
+            )
 
         res = self._goto(goal, yaw=yaw, duration=1.3)
         if not res.ok:
-            return SkillResult(False, "place_blocked" if res.reason == "unreachable" else res.reason, res.info)
+            return SkillResult(
+                False,
+                "place_blocked" if res.reason == "unreachable" else res.reason,
+                res.info,
+            )
 
         if not self.robot.is_grasping(held_body):
             self.held = None

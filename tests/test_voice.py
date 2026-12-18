@@ -137,7 +137,7 @@ def test_unknown_channel_is_rejected():
 
 def test_wer_sweep_starts_at_the_control():
     assert WER_SWEEP[0] == 0.0
-    assert all(b > a for a, b in zip(WER_SWEEP, WER_SWEEP[1:]))
+    assert all(b > a for a, b in zip(WER_SWEEP, WER_SWEEP[1:], strict=False))
 
 
 # --------------------------------------------------------------------------- #

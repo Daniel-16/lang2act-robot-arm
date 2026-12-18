@@ -1,0 +1,88 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+
+      # Only the Panda model is needed, not the whole Menagerie (~44 MB vs GBs).
+      - name: Sparse-checkout the Panda model
+        run: |
+          git clone --filter=blob:none --sparse --depth 1 \
+            https://github.com/google-deepmind/mujoco_menagerie.git tp
+          git -C tp sparse-checkout set franka_emika_panda
+          rm -rf third_party/mujoco_menagerie
+          mkdir -p third_party
+          mv tp third_party/mujoco_menagerie
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      # Rendering needs a GL context; EGL via libEGL works on the runners.
+      - name: Install EGL
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1
+
+      - name: Lint
+        run: python -m ruff check src tests
+
+      - name: Test
+        env:
+          MUJOCO_GL: egl
+        run: python -m pytest -q
+
+  smoke:
+    # The eval harness itself must run end to end, not just the unit tests.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sparse-checkout the Panda model
+        run: |
+          git clone --filter=blob:none --sparse --depth 1 \
+            https://github.com/google-deepmind/mujoco_menagerie.git tp
+          git -C tp sparse-checkout set franka_emika_panda
+          rm -rf third_party/mujoco_menagerie && mkdir -p third_party
+          mv tp third_party/mujoco_menagerie
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1
+      - run: pip install -e ".[dev]"
+      - name: Eval smoke -- v1, mock control
+        env:
+          MUJOCO_GL: egl
+        run: python -m lang2act.eval --seeds 1 --quiet --out /tmp/ci --run-id smoke
+      - name: Eval smoke -- v2 and the new goal types
+        env:
+          MUJOCO_GL: egl
+        run: |
+          python -m lang2act.eval --commands eval/commands_v2.yaml --seeds 1 --quiet \
+            --category counting --category negation --category ordering \
+            --category long_horizon --category underspecified \
+            --out /tmp/ci --run-id smoke-v2
+      - name: Eval smoke -- vision perception
+        env:
+          MUJOCO_GL: egl
+        run: |
+          python -m lang2act.eval --category simple --seeds 1 --perception vision \
+            --quiet --out /tmp/ci --run-id smoke-vision
