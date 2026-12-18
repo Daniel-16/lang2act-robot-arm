@@ -69,7 +69,12 @@ def wilson(k: int, n: int, z: float = Z95) -> Interval:
     denom = 1.0 + z2 / n
     centre = (p + z2 / (2 * n)) / denom
     margin = (z / denom) * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
-    return Interval(p, max(0.0, centre - margin), min(1.0, centre + margin), n, k)
+    low = max(0.0, centre - margin)
+    high = min(1.0, centre + margin)
+    # At k = 0 and k = n the bound is exactly 0 and 1; floating point lands a
+    # few ulps short, which would otherwise break the low <= point <= high
+    # invariant that every caller and every table formatter relies on.
+    return Interval(p, min(low, p), max(high, p), n, k)
 
 
 def _norm_cdf(x: float) -> float:

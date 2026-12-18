@@ -236,9 +236,18 @@ def apply_perturbation(model, pert: Perturbation) -> None:
         return
     rng = np.random.default_rng(pert.seed)
 
-    if pert.lighting != 1.0 and model.nlight:
-        model.light_diffuse[:] = np.clip(model.light_diffuse * pert.lighting, 0.0, 1.0)
-        model.light_ambient[:] = np.clip(model.light_ambient * pert.lighting, 0.0, 1.0)
+    if pert.lighting != 1.0:
+        if model.nlight:
+            model.light_diffuse[:] = np.clip(model.light_diffuse * pert.lighting, 0.0, 1.0)
+            model.light_ambient[:] = np.clip(model.light_ambient * pert.lighting, 0.0, 1.0)
+        # The headlight is not in `light_*`: it lives on the visual options and
+        # lights the scene even when every light object is dimmed to nothing.
+        # Missing it made the whole lighting axis a no-op, which would have
+        # produced a robustness curve showing that lighting does not matter.
+        head = model.vis.headlight
+        head.ambient[:] = np.clip(np.asarray(head.ambient) * pert.lighting, 0.0, 1.0)
+        head.diffuse[:] = np.clip(np.asarray(head.diffuse) * pert.lighting, 0.0, 1.0)
+        head.specular[:] = np.clip(np.asarray(head.specular) * pert.lighting, 0.0, 1.0)
 
     if pert.camera_jitter_m > 0 and model.ncam:
         model.cam_pos[:] = model.cam_pos + rng.normal(
