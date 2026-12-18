@@ -37,6 +37,13 @@ from .perception import (
 )
 from .planner import Planner, make_backend
 from .stats import Interval, two_proportion_p, wilson
+from .voice import (
+    WER_SWEEP,
+    Transcript,
+    WERResult,
+    make_asr,
+    summarise_transcripts,
+)
 
 from .scene import SceneConfig, sample_layout
 
@@ -437,6 +444,8 @@ class RunConfig:
     trials: int = 1
     seeds: int = 3
     allow_replan: bool = True
+    asr: str = "none"
+    constrain_vocab: bool = False
 
     @property
     def label(self) -> str:
@@ -445,6 +454,8 @@ class RunConfig:
             bits.append(self.ablation.label)
         if self.perturbation:
             bits.append(self.perturbation.label)
+        if self.asr not in ("none", ""):
+            bits.append(self.asr + ("+vocab" if self.constrain_vocab else ""))
         return " / ".join(bits)
 
     def as_dict(self) -> dict[str, Any]:
@@ -456,6 +467,8 @@ class RunConfig:
             "trials": self.trials,
             "seeds": self.seeds,
             "allow_replan": self.allow_replan,
+            "asr": self.asr,
+            "constrain_vocab": self.constrain_vocab,
         }
 
 
@@ -469,6 +482,8 @@ def run_eval(
     ablation: Ablation | None = None,
     perturbation: Perturbation | None = None,
     allow_replan: bool = True,
+    asr: str = "none",
+    constrain_vocab: bool = False,
     out_dir: Path = DEFAULT_RESULTS,
     run_id: str | None = None,
     video_first_seed: bool = False,
@@ -485,6 +500,8 @@ def run_eval(
         trials=trials,
         seeds=seeds,
         allow_replan=allow_replan,
+        asr=asr,
+        constrain_vocab=constrain_vocab,
     )
     validate_cases(cases, seeds)
     run_id = run_id or datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
@@ -496,6 +513,7 @@ def run_eval(
     planner = Planner(make_backend(llm))
     rows: list[EpisodeRow] = []
     reports: list[Any] = []
+    transcripts: list[Transcript] = []
     t_start = time.perf_counter()
 
     for case in cases:
@@ -510,6 +528,9 @@ def run_eval(
                     if video_first_seed and k == 0 and trial == 1
                     else None
                 )
+                # A different ASR seed per trial, so repeats sample different
+                # transcription errors rather than repeating one draw.
+                channel = make_asr(asr, seed=hash((case.id, seed, trial)) % 10_000)
                 result = run_command(
                     case.command,
                     seed=seed,
@@ -519,6 +540,8 @@ def run_eval(
                     perception=perc,
                     ablation=ablation,
                     allow_replan=allow_replan and not ablation.no_replan,
+                    asr=None if asr in ("none", "") else channel,
+                    constrain_vocab=constrain_vocab,
                 )
                 perc.close()
                 goal_ok, detail, progress = check_goal(case, seed, result)
@@ -574,6 +597,8 @@ def run_eval(
                     )
                 )
                 reports.append(_ReportView(result.perception))
+                if result.transcript:
+                    transcripts.append(_TranscriptView(result.transcript))
                 if not quiet:
                     mark = "PASS" if goal_ok else "FAIL"
                     extra = f" err={pmax * 1000:.1f}mm" if perception != "oracle" else ""
@@ -583,7 +608,10 @@ def run_eval(
                         flush=True,
                     )
 
-    summary = summarise(rows, run_id=run_id, planner=planner, cfg=cfg, reports=reports)
+    summary = summarise(
+        rows, run_id=run_id, planner=planner, cfg=cfg, reports=reports,
+        transcripts=transcripts,
+    )
     summary["wall_time_s"] = round(time.perf_counter() - t_start, 1)
     (run_dir / "summary.json").write_text(
         json.dumps({"summary": summary, "episodes": [vars(r) for r in rows]}, indent=2)
@@ -591,6 +619,30 @@ def run_eval(
     (run_dir / "summary.md").write_text(render_markdown(summary, rows))
     summary["run_dir"] = str(run_dir)
     return summary
+
+
+def _wer_from(entry: dict[str, Any] | None) -> "WERResult | None":
+    """Rebuild a real WERResult from its logged dict, not a stand-in object."""
+    if not entry:
+        return None
+    return WERResult(
+        wer=float(entry.get("wer", 0.0)),
+        substitutions=int(entry.get("substitutions", 0)),
+        deletions=int(entry.get("deletions", 0)),
+        insertions=int(entry.get("insertions", 0)),
+        reference_words=int(entry.get("reference_words", 0)),
+    )
+
+
+class _TranscriptView:
+    """Adapts a logged transcript dict back to what ``summarise_transcripts`` wants."""
+
+    def __init__(self, entry: dict[str, Any]) -> None:
+        self.channel = entry.get("channel", "none")
+        self.target_wer = entry.get("target_wer", 0.0)
+        self.content_hits = entry.get("content_hits", [])
+        self.wer = _wer_from(entry.get("wer"))
+        self.corrected_wer = _wer_from(entry.get("corrected_wer"))
 
 
 class _ReportView:
@@ -617,6 +669,7 @@ def summarise(
     planner: Planner,
     cfg: RunConfig,
     reports: list[Any] | None = None,
+    transcripts: list[Any] | None = None,
 ) -> dict[str, Any]:
     total = len(rows)
     passed = sum(r.goal_ok for r in rows)
@@ -686,6 +739,18 @@ def summarise(
         }
     if reports:
         out["perception"] = summarise_reports(reports)
+    if transcripts:
+        out["speech"] = summarise_transcripts(transcripts)
+        # Which episodes failed *and* had a corrupted object name: the expensive
+        # kind of transcription error, as opposed to a mangled article.
+        content_fail = sum(
+            1 for r, t in zip(rows, transcripts) if not r.goal_ok and t.content_hits
+        )
+        other_fail = sum(
+            1 for r, t in zip(rows, transcripts) if not r.goal_ok and not t.content_hits
+        )
+        out["speech"]["failures_with_content_errors"] = content_fail
+        out["speech"]["failures_without_content_errors"] = other_fail
     return out
 
 
@@ -715,6 +780,28 @@ def render_markdown(summary: dict[str, Any], rows: list[EpisodeRow]) -> str:
         lines.append(
             f"- Perception pose error: mean {pe['mean']} mm, max {pe['max']} mm "
             f"over {pe['n']} episodes"
+        )
+    if summary.get("speech"):
+        sp = summary["speech"]
+        lines.append(
+            f"- Speech: {sp['utterances']} utterances on the `{sp['channel']}` channel, "
+            f"target WER {sp['target_wer']}, measured WER {sp['mean_wer']:.3f}"
+            + (
+                f" -> {sp['mean_wer_after_correction']:.3f} after vocabulary-constrained "
+                "decoding"
+                if sp.get("mean_wer_after_correction") is not None
+                else ""
+            )
+        )
+        lines.append(
+            f"- Transcription errors: {sp['substitutions']} subs, {sp['deletions']} dels, "
+            f"{sp['insertions']} ins; {sp['utterances_with_content_errors']} utterances had a "
+            f"corrupted object name"
+        )
+        lines.append(
+            f"- Failures with a corrupted object name: "
+            f"{sp['failures_with_content_errors']}; without: "
+            f"{sp['failures_without_content_errors']}"
         )
     if summary.get("perception"):
         pc = summary["perception"]
@@ -826,6 +913,8 @@ def run_sweep(
             ablation=cond.ablation,
             perturbation=cond.perturbation,
             allow_replan=cond.allow_replan,
+            asr=cond.asr,
+            constrain_vocab=cond.constrain_vocab,
             out_dir=root,
             run_id=f"cond{i:02d}",
             quiet=quiet,
@@ -889,6 +978,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--compare-perception", action="store_true",
         help="run oracle and vision over the same cases and compare",
     )
+    p.add_argument(
+        "--asr", default="none",
+        help="speech channel: none | wer=0.2[:content|function|mixed] | whisper[:size]",
+    )
+    p.add_argument(
+        "--constrain-vocab", action="store_true",
+        help="snap transcript tokens to the scene's object vocabulary (the mitigation)",
+    )
+    p.add_argument(
+        "--voice-study", action="store_true",
+        help="sweep the WER curve on the content and function channels, with and "
+             "without vocabulary-constrained decoding",
+    )
     return p
 
 
@@ -931,6 +1033,8 @@ def main(argv: list[str] | None = None) -> int:
         perturbation=parse_perturbation(args.perturb),
         trials=args.trials,
         seeds=args.seeds,
+        asr=args.asr,
+        constrain_vocab=args.constrain_vocab,
     )
 
     conditions: list[RunConfig] | None = None
@@ -945,6 +1049,20 @@ def main(argv: list[str] | None = None) -> int:
             RunConfig(**{**vars(base), "perception": "oracle"}),
             RunConfig(**{**vars(base), "perception": "vision"}),
         ]
+    elif args.voice_study:
+        conditions = [RunConfig(**{**vars(base), "asr": "none"})]
+        for ch in ("content", "function"):
+            for w in WER_SWEEP[1:]:
+                conditions.append(
+                    RunConfig(**{**vars(base), "asr": f"wer={w}:{ch}"})
+                )
+        # The mitigation, on the channel it is meant to fix.
+        for w in WER_SWEEP[1:]:
+            conditions.append(
+                RunConfig(
+                    **{**vars(base), "asr": f"wer={w}:content", "constrain_vocab": True}
+                )
+            )
     elif args.sweep:
         if args.sweep not in ROBUSTNESS_SWEEPS:
             print(f"unknown sweep {args.sweep!r}; choose from {list(ROBUSTNESS_SWEEPS)}",
@@ -967,6 +1085,8 @@ def main(argv: list[str] | None = None) -> int:
         perception=args.perception,
         ablation=ablation,
         perturbation=base.perturbation,
+        asr=args.asr,
+        constrain_vocab=args.constrain_vocab,
         out_dir=args.out,
         run_id=args.run_id,
         video_first_seed=args.video,

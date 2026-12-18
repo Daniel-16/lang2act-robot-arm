@@ -19,6 +19,7 @@ from typing import Any
 from .ablate import Ablation, transform_observation
 from .describe import full_observation
 from .perception import OraclePerception, PerceptionBackend, PerceptionReport
+from .voice import ASRChannel, Transcript, constrain_to_vocabulary, word_error_rate
 from .planner import Plan, PlanAttempt, Planner, Step
 from .robot import Robot, VideoHook, make_hooks
 from .scene import SceneConfig, is_inside_region
@@ -88,6 +89,12 @@ class EpisodeResult:
     perception: list[dict[str, Any]] = field(default_factory=list)
     #: Which information channels were cut, if any. See :mod:`lang2act.ablate`.
     ablation: dict[str, bool] = field(default_factory=dict)
+    #: The ASR transcript, when speech was in the loop. See :mod:`lang2act.voice`.
+    transcript: dict[str, Any] = field(default_factory=dict)
+    #: What the planner was actually given -- the transcript, not the reference.
+    heard: str = ""
+    #: ``[[heard, corrected], ...]`` from vocabulary-constrained decoding.
+    vocab_corrections: list[list[str]] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -320,6 +327,8 @@ def run_command(
     max_grasp_retries: int = 2,
     perception: PerceptionBackend | None = None,
     ablation: Ablation | None = None,
+    asr: ASRChannel | None = None,
+    constrain_vocab: bool = False,
 ) -> EpisodeResult:
     """Plan and execute one natural-language command. Builds its own scene."""
     cfg = cfg or SceneConfig(seed=seed)
@@ -346,6 +355,21 @@ def run_command(
     )
 
     result = EpisodeResult(command=command, seed=cfg.seed, outcome="failure")
+
+    # Speech, when it is in the loop, is the first thing that can go wrong.
+    # Transcription happens here rather than in the caller because the
+    # vocabulary-constrained correction needs this scene's object enum.
+    effective = command
+    if asr is not None:
+        spoken: Transcript = asr.transcribe(command, info=robot.info)
+        if constrain_vocab:
+            fixed, changes = constrain_to_vocabulary(spoken.text, robot.info)
+            spoken.corrected = fixed
+            spoken.corrected_wer = word_error_rate(command, fixed)
+            result.vocab_corrections = [list(c) for c in changes]
+        effective = spoken.final
+        result.transcript = spoken.as_dict()
+        result.heard = effective
     try:
         for hook in robot.hooks:  # a first frame of the untouched scene
             if isinstance(hook, VideoHook):
@@ -355,7 +379,7 @@ def run_command(
         result.scene_before = observation
 
         plan, attempts = planner.plan(
-            command,
+            effective,
             observation,
             robot.info,
             aliases=aliases or None,
@@ -379,7 +403,7 @@ def run_command(
             result.plan = plan.model_dump()
         else:
             result.plan = plan.model_dump()
-            result.steps = executor.run(plan, observation=observation, command=command)
+            result.steps = executor.run(plan, observation=observation, command=effective)
             result.replanned = getattr(executor, "replanned", False)
             result.robot_moved = bool(result.steps)
             failed = next((s for s in result.steps if not s.ok), None)

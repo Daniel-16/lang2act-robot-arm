@@ -1,0 +1,554 @@
+"""Speech as a measurable noise source upstream of language.
+
+A microphone bolted on so you can talk to the robot is a demo. The question
+worth asking is how far an error at the *first* stage propagates: a word error
+rate of w in the transcript produces what drop in task success, and are all
+transcription errors equally expensive?
+
+They are not, and that is the finding this module exists to measure. The plan
+schema validates object names against an enum built from the current scene, so a
+transcript that turns "bowl" into "ball" or "red" into "read" destroys the
+reference the planner needs; a transcript that turns "the" into "a" costs
+nothing. At matched WER those two are very different failures, and knowing which
+one dominates tells you where robustness effort belongs.
+
+Two paths, deliberately:
+
+:class:`SyntheticASR`
+    A controlled error channel: a phonetic confusion table plus deletions and
+    insertions, dialled to a target WER. This is the measuring instrument. Real
+    speech cannot be made to sit at exactly 10%, 20% and 30% WER on demand, and
+    a curve needs points you choose.
+
+:class:`WhisperASR`
+    Real speech, via faster-whisper, over real audio. This validates the
+    synthetic channel at whatever WER the audio happens to land on; it is one
+    point on a curve, not the curve.
+
+The mitigation is :func:`constrain_to_vocabulary`: snap transcript tokens to the
+scene's own object vocabulary -- which the planner already builds per scene --
+and measure how much of the loss that recovers. It closes the loop between the
+language stack and the scene, and it is the cheapest fix available.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import subprocess
+import wave
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Iterable, Sequence
+
+from .scene import COLOR_SYNONYMS, SceneInfo
+
+_WORD_RE = re.compile(r"[a-z0-9']+")
+
+
+def tokenize(text: str) -> list[str]:
+    """Lowercase word tokens, punctuation dropped -- the unit WER counts."""
+    return _WORD_RE.findall(text.lower())
+
+
+# --------------------------------------------------------------------------- #
+# Word error rate
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class WERResult:
+    """Word error rate plus the edit counts it came from."""
+
+    wer: float
+    substitutions: int
+    deletions: int
+    insertions: int
+    reference_words: int
+
+    @property
+    def errors(self) -> int:
+        return self.substitutions + self.deletions + self.insertions
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "wer": round(self.wer, 4),
+            "substitutions": self.substitutions,
+            "deletions": self.deletions,
+            "insertions": self.insertions,
+            "reference_words": self.reference_words,
+        }
+
+
+def word_error_rate(reference: str, hypothesis: str) -> WERResult:
+    """Standard WER by Levenshtein alignment over words.
+
+    Reported with its edit breakdown because the breakdown is the interesting
+    part: a substitution that lands on an object name is a different event from
+    a dropped article, and the aggregate rate hides that.
+    """
+    ref, hyp = tokenize(reference), tokenize(hypothesis)
+    n, m = len(ref), len(hyp)
+    if n == 0:
+        return WERResult(0.0 if m == 0 else 1.0, 0, 0, m, 0)
+
+    # (cost, subs, dels, ins) per cell.
+    prev: list[tuple[int, int, int, int]] = [(j, 0, 0, j) for j in range(m + 1)]
+    for i in range(1, n + 1):
+        cur = [(i, 0, i, 0)] + [(0, 0, 0, 0)] * m
+        for j in range(1, m + 1):
+            if ref[i - 1] == hyp[j - 1]:
+                cur[j] = prev[j - 1]
+                continue
+            sub = prev[j - 1]
+            dele = prev[j]
+            ins = cur[j - 1]
+            best = min(
+                (sub[0] + 1, sub[1] + 1, sub[2], sub[3]),
+                (dele[0] + 1, dele[1], dele[2] + 1, dele[3]),
+                (ins[0] + 1, ins[1], ins[2], ins[3] + 1),
+                key=lambda t: t[0],
+            )
+            cur[j] = best
+        prev = cur
+    cost, subs, dels, ins = prev[m]
+    return WERResult(cost / n, subs, dels, ins, n)
+
+
+# --------------------------------------------------------------------------- #
+# The error channel
+# --------------------------------------------------------------------------- #
+
+#: Confusions a speech recogniser actually makes on this vocabulary: near
+#: homophones, not random letters. "red"/"read" and "bowl"/"ball" are the ones
+#: that matter, because they are the words the plan schema validates against.
+CONTENT_CONFUSIONS: dict[str, tuple[str, ...]] = {
+    "red": ("read", "rad", "rid", "bread"),
+    "green": ("grin", "cream", "greene", "screen"),
+    "blue": ("blew", "glue", "below", "bloom"),
+    "yellow": ("yell", "mellow", "fellow"),
+    "purple": ("people", "pupil"),
+    "orange": ("arrange", "range"),
+    "crimson": ("grimson", "crimpson"),
+    "emerald": ("emerol", "immoral"),
+    "azure": ("as your", "assure"),
+    "scarlet": ("scarlett", "starlet"),
+    "cube": ("cue", "tube", "cub", "queue"),
+    "cubes": ("cues", "tubes", "cubs"),
+    "block": ("black", "blog", "blocked"),
+    "blocks": ("blacks", "blogs"),
+    "brick": ("break", "brink"),
+    "bowl": ("ball", "bowel", "boll", "bull"),
+    "dish": ("ditch", "dash"),
+    "basin": ("bacon", "basing"),
+    "container": ("contain her", "contained"),
+    "left": ("lift", "let"),
+    "right": ("write", "rite", "bright"),
+    "behind": ("be hind", "behind the"),
+    "front": ("fund", "fronts"),
+    "two": ("to", "too", "true"),
+    "three": ("free", "tree"),
+    "one": ("won", "none"),
+}
+
+#: Function words. Corrupting these raises WER without touching any reference
+#: the planner needs, which is exactly the contrast the study is built on.
+FUNCTION_CONFUSIONS: dict[str, tuple[str, ...]] = {
+    "the": ("a", "de", "da"),
+    "in": ("and", "an", "on"),
+    "into": ("in to", "onto"),
+    "put": ("but", "pat", "putt"),
+    "place": ("plays", "plane"),
+    "move": ("moved", "mood"),
+    "please": ("plead", "pleas"),
+    "and": ("an", "end"),
+    "to": ("too", "two"),
+    "of": ("off", "have"),
+    "on": ("in", "own"),
+    "then": ("than", "ten"),
+    "all": ("al", "awl"),
+    "every": ("ever", "avery"),
+    "except": ("accept", "expect"),
+    "it": ("at", "its"),
+    "is": ("as", "his"),
+    "can": ("khan", "cane"),
+    "you": ("your", "ye"),
+}
+
+#: Words an ASR system spuriously inserts (disfluencies and filler).
+INSERTIONS = ("uh", "um", "the", "a", "and", "please", "er")
+
+CHANNELS = ("content", "function", "mixed")
+
+
+@dataclass
+class Transcript:
+    """What came out of the recogniser, and how wrong it was."""
+
+    reference: str
+    text: str
+    wer: WERResult
+    channel: str = "none"
+    target_wer: float = 0.0
+    corrected: str = ""
+    corrected_wer: WERResult | None = None
+    #: Object/colour words that were corrupted -- the expensive kind.
+    content_hits: list[str] = field(default_factory=list)
+    source: str = "synthetic"
+
+    @property
+    def final(self) -> str:
+        """The string actually handed to the planner."""
+        return self.corrected or self.text
+
+    def as_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "source": self.source,
+            "channel": self.channel,
+            "target_wer": self.target_wer,
+            "reference": self.reference,
+            "text": self.text,
+            "final": self.final,
+            "wer": self.wer.as_dict(),
+            "content_hits": self.content_hits,
+        }
+        if self.corrected_wer is not None:
+            out["corrected_wer"] = self.corrected_wer.as_dict()
+        return out
+
+
+class ASRChannel:
+    """Produces a transcript from a command."""
+
+    name = "abstract"
+
+    def transcribe(self, command: str, *, info: SceneInfo | None = None) -> Transcript:
+        raise NotImplementedError
+
+
+class PerfectASR(ASRChannel):
+    """The control condition: typed input, WER 0."""
+
+    name = "perfect"
+
+    def transcribe(self, command: str, *, info: SceneInfo | None = None) -> Transcript:
+        return Transcript(command, command, word_error_rate(command, command), source="typed")
+
+
+class SyntheticASR(ASRChannel):
+    """A controlled error channel dialled to a target word error rate.
+
+    Errors are drawn from the confusion tables above rather than sampled over
+    the alphabet, so the transcript looks like something a recogniser produced
+    and the study measures the right thing. ``channel`` selects which half of
+    the vocabulary is allowed to be corrupted:
+
+    ``content``   only object nouns, colours and relations
+    ``function``  only articles, prepositions and verbs
+    ``mixed``     both, in proportion to how often they occur
+    """
+
+    name = "synthetic"
+
+    def __init__(
+        self,
+        target_wer: float = 0.2,
+        *,
+        channel: str = "mixed",
+        seed: int = 0,
+        insertion_rate: float = 0.15,
+        deletion_rate: float = 0.15,
+    ) -> None:
+        if channel not in CHANNELS:
+            raise ValueError(f"channel must be one of {CHANNELS}, got {channel!r}")
+        self.target_wer = float(target_wer)
+        self.channel = channel
+        self.seed = seed
+        self.insertion_rate = insertion_rate
+        self.deletion_rate = deletion_rate
+
+    def _table(self) -> dict[str, tuple[str, ...]]:
+        if self.channel == "content":
+            return CONTENT_CONFUSIONS
+        if self.channel == "function":
+            return FUNCTION_CONFUSIONS
+        return {**CONTENT_CONFUSIONS, **FUNCTION_CONFUSIONS}
+
+    def transcribe(self, command: str, *, info: SceneInfo | None = None) -> Transcript:
+        import random
+
+        rng = random.Random(f"{self.seed}:{command}:{self.channel}:{self.target_wer}")
+        words = tokenize(command)
+        if not words or self.target_wer <= 0:
+            return Transcript(
+                command, command, word_error_rate(command, command),
+                channel=self.channel, target_wer=self.target_wer,
+            )
+
+        table = self._table()
+        budget = max(1, round(self.target_wer * len(words)))
+        # Only positions the chosen channel can actually corrupt are eligible;
+        # if the budget exceeds them, the achieved WER falls short of target,
+        # which is reported rather than faked.
+        eligible = [i for i, w in enumerate(words) if w in table]
+        rng.shuffle(eligible)
+
+        out = list(words)
+        hits: list[str] = []
+        used = 0
+        for i in eligible:
+            if used >= budget:
+                break
+            roll = rng.random()
+            word = words[i]
+            if roll < self.deletion_rate:
+                out[i] = ""
+            elif roll < self.deletion_rate + self.insertion_rate:
+                out[i] = f"{rng.choice(INSERTIONS)} {word}"
+            else:
+                out[i] = rng.choice(table[word])
+            if word in CONTENT_CONFUSIONS:
+                hits.append(word)
+            used += 1
+
+        text = " ".join(w for w in out if w)
+        return Transcript(
+            reference=command,
+            text=text,
+            wer=word_error_rate(command, text),
+            channel=self.channel,
+            target_wer=self.target_wer,
+            content_hits=hits,
+        )
+
+
+# --------------------------------------------------------------------------- #
+# Vocabulary-constrained correction -- the mitigation
+# --------------------------------------------------------------------------- #
+
+
+def scene_vocabulary(info: SceneInfo) -> set[str]:
+    """Every word the scene makes meaningful: colours, synonyms, kinds, names.
+
+    The planner already builds an object enum per scene. Reusing it to constrain
+    the transcript is free, and it is the obvious thing a deployed system would
+    do that a naive pipeline does not.
+    """
+    vocab: set[str] = set()
+    for name in info.names:
+        obj = info.objects[name]
+        vocab.update(tokenize(name.replace("_", " ")))
+        vocab.add(obj.kind)
+        vocab.add(obj.color)
+        for syn in COLOR_SYNONYMS.get(obj.color, ()):  # crimson, scarlet, ...
+            vocab.add(syn)
+    vocab.update({"cube", "cubes", "block", "blocks", "brick", "bowl", "dish", "basin",
+                  "container", "left", "right", "behind", "front"})
+    return {w for w in vocab if w}
+
+
+def _edit_distance(a: str, b: str) -> int:
+    if a == b:
+        return 0
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def constrain_to_vocabulary(
+    text: str, info: SceneInfo, *, max_edits: int = 2
+) -> tuple[str, list[tuple[str, str]]]:
+    """Snap out-of-vocabulary tokens to the nearest scene word.
+
+    Returns ``(corrected_text, [(from, to), ...])``. Deliberately conservative:
+    a token already in the vocabulary is never touched, and a token with no
+    close match is left alone rather than forced onto a wrong referent, because
+    inventing a reference is worse than failing to resolve one.
+    """
+    vocab = scene_vocabulary(info)
+    out: list[str] = []
+    changes: list[tuple[str, str]] = []
+    for token in tokenize(text):
+        if token in vocab:
+            out.append(token)
+            continue
+        # Short tokens get a tighter budget: at two edits, "de" is equidistant
+        # from "red", "the" and half the vocabulary, and snapping it to any of
+        # them invents a referent. Measured harm, not hypothetical -- an early
+        # version turned "put de red cube" into "put red red cube".
+        budget = 1 if len(token) <= 3 else max_edits
+        best, best_d, tied = None, budget + 1, False
+        for cand in vocab:
+            # A one-letter word is not a typo of a six-letter one.
+            if abs(len(cand) - len(token)) > budget:
+                continue
+            d = _edit_distance(token, cand)
+            if d < best_d:
+                best, best_d, tied = cand, d, False
+            elif d == best_d and cand != best:
+                tied = True
+        # An ambiguous correction is left alone: failing to resolve a reference
+        # is recoverable, inventing the wrong one is not.
+        if best is not None and best_d <= budget and not tied:
+            out.append(best)
+            changes.append((token, best))
+        else:
+            out.append(token)
+    return " ".join(out), changes
+
+
+# --------------------------------------------------------------------------- #
+# Real speech
+# --------------------------------------------------------------------------- #
+
+
+class WhisperASR(ASRChannel):
+    """Real transcription via faster-whisper, with optional added noise.
+
+    Not the measuring instrument -- it cannot be asked to sit at a chosen WER --
+    but it is what shows the pipeline works on actual audio. Model size is a
+    latency/accuracy trade-off worth sweeping on the machine you have; published
+    figures vary by an order of magnitude across hardware, so measure, do not
+    cite.
+    """
+
+    name = "whisper"
+
+    def __init__(self, model_size: str = "tiny", *, compute_type: str = "int8",
+                 beam_size: int = 1) -> None:
+        self.model_size = model_size
+        self.compute_type = compute_type
+        self.beam_size = beam_size
+        self._model = None
+
+    def _load(self) -> None:
+        if self._model is not None:
+            return
+        try:
+            from faster_whisper import WhisperModel
+        except ImportError as exc:  # pragma: no cover - optional extra
+            raise RuntimeError(
+                "real ASR needs `pip install -e '.[voice]'` (faster-whisper)"
+            ) from exc
+        self._model = WhisperModel(self.model_size, device="cpu",
+                                   compute_type=self.compute_type)
+
+    def transcribe_audio(self, path: str | Path) -> str:  # pragma: no cover - needs weights
+        self._load()
+        segments, _ = self._model.transcribe(str(path), beam_size=self.beam_size)
+        return " ".join(s.text for s in segments).strip()
+
+    def transcribe(  # pragma: no cover - needs weights
+        self, command: str, *, info: SceneInfo | None = None, audio: str | Path | None = None
+    ) -> Transcript:
+        if audio is None:
+            raise ValueError("WhisperASR needs an audio path; use SyntheticASR for text-only")
+        text = self.transcribe_audio(audio)
+        return Transcript(command, text, word_error_rate(command, text), source="whisper")
+
+
+def have_tts() -> str | None:
+    """Which text-to-speech binary is available, if any."""
+    for exe in ("espeak-ng", "espeak", "say", "piper"):
+        if shutil.which(exe):
+            return exe
+    return None
+
+
+def synthesize(text: str, path: str | Path, *, voice: str = "en",
+               rate: int = 160) -> Path | None:  # pragma: no cover - needs a TTS binary
+    """Render ``text`` to a 16 kHz mono WAV, or return None if no TTS exists.
+
+    Used to build a spoken version of the frozen command set across several
+    voices. Returns None rather than raising so the study degrades to the
+    synthetic channel on a machine with no speech stack installed.
+    """
+    exe = have_tts()
+    path = Path(path)
+    if exe is None:
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if exe in ("espeak-ng", "espeak"):
+        subprocess.run(
+            [exe, "-v", voice, "-s", str(rate), "-w", str(path), text],
+            check=True, capture_output=True,
+        )
+    elif exe == "say":
+        subprocess.run([exe, "-o", str(path), "--data-format=LEI16@16000", text],
+                       check=True, capture_output=True)
+    else:
+        return None
+    return path if path.exists() else None
+
+
+def add_noise(src: str | Path, dst: str | Path, snr_db: float) -> Path | None:
+    """Mix white noise into a WAV at a given SNR, using sox if present."""
+    if shutil.which("sox") is None:  # pragma: no cover - environment dependent
+        return None
+    src, dst = Path(src), Path(dst)
+    with wave.open(str(src)) as w:  # pragma: no cover - needs audio
+        frames, rate = w.getnframes(), w.getframerate()
+    noise = dst.with_suffix(".noise.wav")
+    subprocess.run(
+        ["sox", "-n", "-r", str(rate), "-c", "1", str(noise), "synth",
+         f"{frames / rate:.3f}", "whitenoise", "vol", f"{10 ** (-snr_db / 20):.5f}"],
+        check=True, capture_output=True,
+    )
+    subprocess.run(["sox", "-m", str(src), str(noise), str(dst)],
+                   check=True, capture_output=True)
+    noise.unlink(missing_ok=True)
+    return dst
+
+
+# --------------------------------------------------------------------------- #
+# Study configuration
+# --------------------------------------------------------------------------- #
+
+#: The WER sweep reported in the write-up. 0.0 is the typed-input control.
+WER_SWEEP = (0.0, 0.05, 0.10, 0.20, 0.30, 0.40)
+
+
+def make_asr(spec: str | None = None, *, seed: int = 0) -> ASRChannel:
+    """Build an ASR channel from ``none`` | ``wer=0.2[:channel]`` | ``whisper[:size]``."""
+    spec = (spec or os.environ.get("LANG2ACT_ASR") or "none").strip().lower()
+    if spec in ("none", "", "perfect", "typed"):
+        return PerfectASR()
+    if spec.startswith("whisper"):
+        _, _, size = spec.partition(":")
+        return WhisperASR(size or "tiny")
+    if spec.startswith("wer"):
+        _, _, rest = spec.partition("=")
+        value, _, channel = rest.partition(":")
+        return SyntheticASR(float(value), channel=channel or "mixed", seed=seed)
+    raise ValueError(
+        f"unknown ASR spec {spec!r}; use 'none', 'wer=0.2[:content|function|mixed]' "
+        "or 'whisper[:size]'"
+    )
+
+
+def summarise_transcripts(transcripts: Iterable[Transcript]) -> dict[str, Any]:
+    """Aggregate the speech side of a run for the results table."""
+    ts = list(transcripts)
+    if not ts:
+        return {}
+    wers = [t.wer.wer for t in ts]
+    corrected = [t.corrected_wer.wer for t in ts if t.corrected_wer is not None]
+    return {
+        "utterances": len(ts),
+        "channel": ts[0].channel,
+        "target_wer": ts[0].target_wer,
+        "mean_wer": round(sum(wers) / len(wers), 4),
+        "mean_wer_after_correction": (
+            round(sum(corrected) / len(corrected), 4) if corrected else None
+        ),
+        "exact_transcripts": sum(1 for t in ts if t.wer.errors == 0),
+        "utterances_with_content_errors": sum(1 for t in ts if t.content_hits),
+        "substitutions": sum(t.wer.substitutions for t in ts),
+        "deletions": sum(t.wer.deletions for t in ts),
+        "insertions": sum(t.wer.insertions for t in ts),
+    }
