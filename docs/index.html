@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lang2Act — attributing failure in language-conditioned manipulation</title>
+<meta name="description" content="A simulated Franka Panda tabletop benchmark where speech, perception, planning and control are independently instrumented, so a failure can be localised to a layer.">
+<style>
+  :root{
+    --bg:#0f1115; --panel:#161922; --line:#262b38; --ink:#e6e9ef;
+    --dim:#99a2b3; --accent:#7aa2f7; --good:#7bd88f; --warn:#f0c674; --bad:#f08c8c;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#fbfbfd; --panel:#fff; --line:#e3e6ed; --ink:#15181f;
+           --dim:#5c6678; --accent:#2f5fd0; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:16px/1.65 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:860px;margin:0 auto;padding:0 20px}
+  header{padding:72px 0 40px;border-bottom:1px solid var(--line)}
+  h1{font-size:clamp(2rem,5vw,2.9rem);line-height:1.1;margin:0 0 .4em;letter-spacing:-.02em}
+  .tag{color:var(--dim);font-size:1.1rem;max-width:62ch;margin:0}
+  .rule{display:inline-block;margin-top:26px;padding:10px 16px;border-left:3px solid var(--accent);
+        background:var(--panel);border-radius:0 8px 8px 0;font-size:.97rem}
+  .links{margin-top:28px;display:flex;gap:10px;flex-wrap:wrap}
+  .links a{display:inline-block;padding:9px 15px;border:1px solid var(--line);border-radius:8px;
+           color:var(--ink);text-decoration:none;font-size:.92rem;background:var(--panel)}
+  .links a:hover{border-color:var(--accent);color:var(--accent)}
+  .links a.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  section{padding:46px 0;border-bottom:1px solid var(--line)}
+  h2{font-size:1.5rem;margin:0 0 .2em;letter-spacing:-.01em}
+  h2 + .sub{color:var(--dim);margin:0 0 1.4em;font-size:.96rem}
+  h3{font-size:1.05rem;margin:1.8em 0 .5em}
+  p{margin:0 0 1em}
+  code{font-family:var(--mono);font-size:.88em;background:var(--panel);
+       border:1px solid var(--line);border-radius:5px;padding:.1em .4em}
+  pre{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+      padding:16px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;line-height:1.55}
+  pre code{background:none;border:none;padding:0}
+  table{width:100%;border-collapse:collapse;margin:0 0 1em;font-size:.9rem}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+  td.num{font-family:var(--mono);text-align:right}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .card h4{margin:0 0 .4em;font-size:.95rem}
+  .card .k{font-family:var(--mono);color:var(--accent);font-size:.78rem}
+  .card p{margin:0;color:var(--dim);font-size:.9rem}
+  figure{margin:0 0 1.2em}
+  img{max-width:100%;border-radius:10px;border:1px solid var(--line);display:block}
+  figcaption{color:var(--dim);font-size:.85rem;margin-top:.6em}
+  .good{color:var(--good)} .warn{color:var(--warn)} .bad{color:var(--bad)} .dim{color:var(--dim)}
+  ul{margin:0 0 1em;padding-left:1.15em} li{margin:.35em 0}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--warn);
+        border-radius:0 8px 8px 0;padding:14px 16px;font-size:.93rem;margin:0 0 1em}
+  footer{padding:40px 0 72px;color:var(--dim);font-size:.88rem}
+  footer a{color:var(--accent)}
+</style>
+</head>
+<body>
+
+<header><div class="wrap">
+  <h1>Lang2Act</h1>
+  <p class="tag">A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and&nbsp;— the point —&nbsp;tells you <em>which layer</em> got it wrong when it doesn't.</p>
+  <div class="rule">The LLM decides <strong>what</strong>, deterministic code decides <strong>how</strong>, the simulator decides <strong>whether it worked</strong>, and the harness decides <strong>who is to blame</strong>.</div>
+  <nav class="links">
+    <a class="primary" href="https://github.com/">Code on GitHub</a>
+    <a href="WRITEUP.html">Write-up</a>
+    <a href="ROADMAP.html">Roadmap</a>
+  </nav>
+</div></header>
+
+<section><div class="wrap">
+  <h2>The problem</h2>
+  <p class="sub">A single success rate cannot say what broke.</p>
+  <p>A robot that fails to put the red cube in the bowl has failed in one of at least four ways. It may have <strong>misheard</strong> the command; it may not have <strong>seen</strong> the cube; it may have <strong>planned</strong> to put it in front of the bowl rather than in it; or it may have planned correctly and <strong>dropped</strong> it. These call for completely different fixes, and a success rate of 0.78 distinguishes none of them.</p>
+  <p>This matters now. Leading models cluster above 98% on LIBERO, exhausting its ability to separate systems, and when VLA-Arena deleted the instruction entirely, LIBERO performance fell by only ~28% — the policies were leaning on layout priors, not on the command. A benchmark that scores well <em>without</em> the instruction is not measuring instruction-following.</p>
+  <p>Lang2Act takes the opposite stance: rather than adding capability and reporting one number, it adds <strong>instrumentation</strong> and reports where the number came from. Every layer boundary is a place the harness can cut, and every cut is an experiment.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Three questions</h2>
+  <p class="sub">Each is one ablation axis over a frozen command set, with everything below the planner held bit-identical.</p>
+  <div class="cards">
+    <div class="card">
+      <div class="k">C1 · speech</div>
+      <h4>How far does a transcription error travel?</h4>
+      <p>Are all errors equally expensive at matched word error rate? Object references are validated against a per-scene enum; function words are not.</p>
+    </div>
+    <div class="card">
+      <div class="k">C2 · perception</div>
+      <h4>What does a camera cost?</h4>
+      <p>Replacing simulator ground truth with RGB-D, and identifying which perception failure mode dominates.</p>
+    </div>
+    <div class="card">
+      <div class="k">C3 · planning</div>
+      <h4>Where does the competence live?</h4>
+      <p>In the model, or in the scene description it is handed? Six information channels can be cut one at a time.</p>
+    </div>
+  </div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Demo</h2>
+  <p class="sub">Seven clips. The captions are the content — an arm moving says nothing about whether anything was understood.</p>
+  <figure>
+    <img src="../results/demo-contact-sheet.png" alt="Eight frames: pick-and-place, relational placement, multi-object tidying, a clarifying question, a refusal, a spoken command recovered from transcription errors, a camera-driven run, and the detector's bounding boxes overlaid on the camera image.">
+    <figcaption>The <span class="warn">clarify</span> and <span class="warn">refuse</span> panels are the ones worth reading: nothing moves, which is the correct behaviour and is invisible without the caption. Bottom right shows the detector's own estimates overlaid on the camera image.</figcaption>
+  </figure>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Architecture</h2>
+  <p class="sub">Everything above a line can be wrong without breaking anything below it.</p>
+<pre><code>speech  "put the red cube in the bowl"
+   │
+   ├─ ASR            controlled error channel, or real audio      voice.py
+   ├─ PERCEPTION     oracle │ camera → believed object poses      perception.py
+   ├─ DESCRIBER      believed state → text                        describe.py
+   ├─ PLANNER        the LLM — allowed to be wrong                planner.py
+   ├─ VALIDATOR      schema, per-scene object enum, limits        planner.py
+   ├─ EXECUTOR       verifies every step, retries, re-plans once  executor.py
+   ├─ SKILLS         5 skills, each proves its own postcondition  skills.py
+   └─ ROBOT/SCENE    MuJoCo + mink IK                             robot.py</code></pre>
+  <div class="note"><strong>The believed pose is what the arm reaches for.</strong> Commanded positions are routed through perception, so a 2&nbsp;cm pose error makes the fingers close on an edge and the grasp postcondition fails <em>for real</em>. Postconditions and goal checks keep reading ground truth, because the simulator — not the camera — decides whether it worked. Without that split, perception error could only ever corrupt the prompt.</div>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Results</h2>
+  <p class="sub">Every rate carries a Wilson 95% interval. All numbers are regenerated from logged runs by <code>make reproduce</code>.</p>
+
+  <h3>The robot stack</h3>
+  <table>
+    <tr><th>Metric</th><th>Result</th><th>Gate</th></tr>
+    <tr><td>Mean TCP error (100 targets)</td><td class="num">0.42–0.66 mm</td><td class="dim">&lt; 5 mm</td></tr>
+    <tr><td>Max TCP error</td><td class="num">1.27 mm</td><td class="dim">&lt; 5 mm</td></tr>
+    <tr><td>Perception pose error (18 estimates)</td><td class="num">5.44 ± 0.30 mm</td><td class="dim">&lt; grasp tolerance</td></tr>
+    <tr><td>Missed / hallucinated, clean condition</td><td class="num">0 / 0</td><td class="dim">—</td></tr>
+  </table>
+
+  <h3>v1 has saturated — which is why there is a v2</h3>
+  <table>
+    <tr><th>Command set</th><th>Episodes</th><th>Success (95% CI), robot-stack control</th></tr>
+    <tr><td>v1 — 30 commands × 3 seeds</td><td class="num">90</td><td class="num good">100.0% [95.9, 100.0]</td></tr>
+    <tr><td>v2 — 146 commands × 1 seed</td><td class="num">146</td><td class="num bad">30.8% [23.9, 38.7]</td></tr>
+  </table>
+  <p>v2 adds <strong>long-horizon</strong> (scored by sub-tasks completed in sequence), <strong>negation</strong>, <strong>counting</strong>, <strong>ordering</strong>, and <strong>underspecified</strong> — the mirror of <em>ambiguous</em>, where only one referent exists, so asking is over-caution rather than safety. No v1 category can detect over-refusal.</p>
+
+  <h3>Perception does not degrade gracefully</h3>
+  <table>
+    <tr><th>lighting</th><th>Detected</th><th>Max pose error</th><th>Hallucinated</th></tr>
+    <tr><td class="num">1.00</td><td class="num">3/3</td><td class="num">5.4 mm</td><td class="num">0</td></tr>
+    <tr><td class="num">0.40</td><td class="num">3/3</td><td class="num">5.1 mm</td><td class="num">0</td></tr>
+    <tr><td class="num">0.25</td><td class="num">3/3</td><td class="num">5.7 mm</td><td class="num">0</td></tr>
+    <tr><td class="num warn">0.15</td><td class="num">3/3</td><td class="num bad">209.3 mm</td><td class="num bad">5</td></tr>
+    <tr><td class="num">0.05</td><td class="num">0/3</td><td class="num dim">—</td><td class="num">0</td></tr>
+  </table>
+  <p>At 0.15 the detector reports the right <em>number</em> of objects with confident, wildly wrong poses, plus five spurious extras. It <strong>hallucinates before it fails silently</strong>. A monitor watching detection counts would see nothing wrong at exactly the point the system became dangerous.</p>
+
+  <h3>What a real planner gets wrong</h3>
+<pre><code>command:  put the green cube in the bowl
+plan:     move_to(green_cube) · grasp(green_cube) · lift(0.15)
+          · place(relation="in_front_of", reference="bowl") · release()
+steps:    5 / 5 verified
+goal:     green_cube in_bowl = False        →  layer: <span class="bad">planner</span></code></pre>
+  <p>Every skill did exactly what it promised and proved it. The plan asked for the cube to be placed <em>in front of</em> the bowl rather than <em>in</em> it. An aggregate score records a failure and stops; the layer breakdown says control was sound and the plan was wrong.</p>
+
+  <h3>Recovering a mangled command</h3>
+<pre><code>reference:  "put the red cube in the bowl"
+heard:      "put the bread cub in the boll"   (WER 0.43)  → clarify, failed
+corrected:  "put the red cube in the bowl"                → <span class="good">success</span></code></pre>
+  <p>Vocabulary-constrained decoding snaps transcript tokens to the scene's own object enum — which the planner already builds per scene, so it is free. It refuses ambiguous and short-token matches: inventing the wrong referent is worse than failing to resolve one.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>What went wrong while building it</h2>
+  <p class="sub">Each would have produced a confident, wrong published number. Each was caught by a check, not by inspection.</p>
+  <ul>
+    <li><strong>A frozen perception snapshot.</strong> Multi-object placement collapsed from 100% to 0%: after the first cube was placed, the second computed its free slot from stale positions. A snapshot is wrong even for an oracle.</li>
+    <li><strong>A lighting axis that did nothing.</strong> The scene is lit by MuJoCo's default headlight as well as by light objects, and only the light objects were dimmed — every "dark" condition was fully lit. The sweep would have reported that illumination does not affect detection.</li>
+    <li><strong>An interval that violated its own invariant.</strong> <code>wilson()</code> returned an upper bound below the point estimate at k&nbsp;=&nbsp;n.</li>
+  </ul>
+  <p>The lesson is unflattering and worth stating: each made the system look <em>better</em> than it was, and none would have been visible in a summary table.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Run it</h2>
+<pre><code>git clone &lt;repo&gt; lang2act &amp;&amp; cd lang2act
+git submodule update --init --depth 1 third_party/mujoco_menagerie
+make install &amp;&amp; make test        # 187 tests, no GL and no network needed
+make reproduce                    # every table that needs no language model
+
+lang2act eval --ablation-study    # C3: where the competence lives
+lang2act eval --voice-study       # C1: how far a speech error travels
+lang2act eval --compare-perception # C2: what a camera costs</code></pre>
+  <p class="dim">CPU-only. No GPU anywhere. A container is provided for reproducing the headline numbers without installing anything on the host.</p>
+</div></section>
+
+<section><div class="wrap">
+  <h2>Honest limits</h2>
+  <ul>
+    <li><strong>Simulation only.</strong> No hardware, no ROS, no sim-to-real. The contribution is instrumentation and evaluation, which does not need hardware to be valid; no policy-learning or transfer claim is made, which would.</li>
+    <li><strong>The default detector is calibrated to known object colours</strong> — chosen for being free to run and measurably fragile, not for being open-vocabulary recognition.</li>
+    <li><strong>Perception is not closed-loop.</strong> Poses refresh between skills, not during trajectories.</li>
+    <li><strong>The spoken set is synthetic by default.</strong> The controlled channel is the instrument; real audio validates one point and is hardware-dependent.</li>
+    <li><strong>The planner is a 7B local model</strong> — what four CPU cores can afford. Conclusions are about the method of measurement; a frontier model would move every level while leaving the instrument intact.</li>
+    <li><strong>Small samples.</strong> Per-category cells hold 10–18 episodes, and the intervals say so.</li>
+  </ul>
+</div></section>
+
+<footer><div class="wrap">
+  <p>Lang2Act — Daniel Toba. Apache 2.0. The Franka Panda model is from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a> under its own licence.</p>
+</div></footer>
+
+</body>
+</html>
