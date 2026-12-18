@@ -5,6 +5,31 @@ committee reads as *research*, without access to physical hardware.
 
 **Date:** 2026-12-16 · **Status at time of writing:** Phases 1–5 complete, Phase 6 outstanding.
 
+> ## Status update — 2026-12-18
+>
+> Phases 7–14 are **built, tested and committed**. What this document proposed now exists:
+>
+> | Phase | State | Where |
+> | --- | --- | --- |
+> | 7 — Real numbers, trials, Wilson intervals | ✅ built | `stats.py`, `eval.py --trials` |
+> | 8 — Ablations | ✅ built, 6 axes | `ablate.py`, `--ablation-study` |
+> | 9 — Perception | ✅ built, 5.44 ± 0.30 mm | `perception.py`, `--perception vision` |
+> | 10 — Voice | ✅ built | `voice.py`, `--voice-study` |
+> | 11 — Test set v2 | ✅ 146 commands, 5 new categories | `eval/commands_v2.yaml` |
+> | 12 — Baselines | ✅ SayCan / CaP / open-loop | `baselines.py`, `--baseline-study` |
+> | 13 — Reproducibility | ✅ CI, Docker, Makefile, lockfile | `.github/`, `Dockerfile`, `Makefile` |
+> | 14 — Dissemination | ✅ write-up, project page, demo reel | `docs/WRITEUP.md`, `docs/index.html` |
+>
+> Tests went 90 → 187. The one thing the plan assumed that turned out false:
+> **a local 7B model on four CPU cores costs 2–7 minutes per planning call**, so
+> the language-model sweeps run as a background, cached, resumable job
+> (`make studies`) rather than inside a single sitting. Everything that does not
+> need a model reproduces in ~15 minutes via `make reproduce`.
+>
+> Three defects found while building are recorded in
+> [WRITEUP.md §6](./WRITEUP.md#6-what-went-wrong-while-building-this); each
+> would have produced a number that flattered the system.
+
 ---
 
 ## Contents

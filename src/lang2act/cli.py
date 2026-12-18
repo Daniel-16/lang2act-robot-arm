@@ -4,11 +4,16 @@
     lang2act ik-test                   measure TCP error on random reachable points
     lang2act pick                      the hard-coded skill sequence (no LLM)
     lang2act run "put the red ..."     plan and execute one command
-    lang2act eval                      the frozen 30-command evaluation
+    lang2act eval                      the frozen command sets and every study
 
 Every subcommand takes ``--seed``; ``view``, ``pick`` and ``run`` also take
 ``--viewer`` to watch live and ``--video PATH`` to save an MP4 from the fixed
 front camera.
+
+``run`` additionally takes ``--perception vision`` to drive the arm from a
+camera instead of simulator state, and ``--asr`` to put a command through a
+transcription-error channel first. ``eval`` forwards everything straight to
+:mod:`lang2act.eval`, which owns the study flags.
 """
 
 from __future__ import annotations
@@ -168,17 +173,45 @@ def cmd_pick(args: argparse.Namespace) -> int:
 
 def cmd_run(args: argparse.Namespace) -> int:
     """Plan and execute one natural-language command."""
+    from .ablate import Ablation
+    from .perception import make_perception
+    from .voice import make_asr
+
     planner = Planner(make_backend(args.llm))
-    result = run_command(
-        args.command,
-        seed=args.seed,
-        planner=planner,
-        viewer=args.viewer,
-        video=args.video,
-        allow_replan=not args.no_replan,
-    )
+    perception = make_perception(getattr(args, "perception", "oracle"))
+    asr_spec = getattr(args, "asr", "none")
+    try:
+        result = run_command(
+            args.command,
+            seed=args.seed,
+            planner=planner,
+            viewer=args.viewer,
+            video=args.video,
+            allow_replan=not args.no_replan,
+            perception=perception,
+            ablation=Ablation.from_names(getattr(args, "ablate", None)),
+            asr=None if asr_spec in ("none", "") else make_asr(asr_spec),
+            constrain_vocab=getattr(args, "constrain_vocab", False),
+        )
+    finally:
+        perception.close()
 
     print(f"Command: {result.command}   (seed {result.seed}, planner {result.model})")
+    if result.transcript:
+        t = result.transcript
+        wer = t.get("wer", {}).get("wer", 0.0)
+        print(f'Heard:   "{t.get("text", "")}"   (WER {wer:.2f})')
+        if result.vocab_corrections:
+            fixes = ", ".join(f"{a}->{b}" for a, b in result.vocab_corrections)
+            after = t.get("corrected_wer", {}).get("wer", 0.0)
+            print(f'Fixed:   "{result.heard}"   (WER {after:.2f}; {fixes})')
+    for rep in result.perception[:1]:
+        if rep.get("source") != "oracle":
+            print(
+                f"Perception: {rep['source']}/{rep['detector']}, "
+                f"mean pose error {rep.get('mean_pose_error_m', 0) * 1000:.1f} mm, "
+                f"missed {rep.get('missed')}, hallucinated {len(rep.get('hallucinated', []))}"
+            )
     print()
     print("Scene:")
     print(result.scene_before)
@@ -234,9 +267,25 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--llm", default=None, help="provider[:model] (default $LANG2ACT_LLM or mock)")
     sp.add_argument("--json", default=None, help="write the episode log here")
     sp.add_argument("--no-replan", action="store_true", help="disable the single re-plan")
+    sp.add_argument(
+        "--perception", default="oracle",
+        help="oracle | vision -- where object poses come from (vision needs a GL context)",
+    )
+    sp.add_argument(
+        "--ablate", action="append", default=None,
+        help="cut an information channel before planning; repeatable",
+    )
+    sp.add_argument(
+        "--asr", default="none",
+        help='speech channel, e.g. "wer=0.3:content" -- see lang2act.voice',
+    )
+    sp.add_argument(
+        "--constrain-vocab", action="store_true",
+        help="snap the transcript to this scene's object vocabulary",
+    )
     sp.set_defaults(func=cmd_run)
 
-    sp = sub.add_parser("eval", help="run the frozen 30-command set")
+    sp = sub.add_parser("eval", help="run a frozen command set, or one of the studies")
     sp.set_defaults(func=None)
     return p
 
