@@ -57,6 +57,9 @@ reproduce: test
 	@echo
 	@echo "Tables written under $(RESULTS)/."
 
+figures:  ## publication figures (SVG + PDF) that need no language model
+	MUJOCO_GL=egl $(PY) scripts/figures.py
+
 studies:
 	./scripts/run_studies.sh
 

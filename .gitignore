@@ -78,3 +78,6 @@ Thumbs.db
 .venv/
 llm_cache/
 .pytest_cache/
+
+# Private planning notes, kept local on purpose.
+docs/PREPRINT.md
