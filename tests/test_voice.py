@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
+from lang2act import voice
 from lang2act.robot import Robot
 from lang2act.scene import SceneConfig
 from lang2act.voice import (
@@ -213,3 +215,72 @@ def test_summarise_transcripts_reports_the_measured_rate():
 
 def test_summarise_of_nothing_is_empty():
     assert summarise_transcripts([]) == {}
+
+
+# --------------------------------------------------------------------------- #
+# WAV decoding for live speech
+# --------------------------------------------------------------------------- #
+
+
+def _write_wav(path, samples, rate=16000, channels=1, width=2):
+    import wave
+
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(rate)
+        wav.writeframes(samples.tobytes())
+    return path
+
+
+def test_read_wav_returns_normalised_float32(tmp_path):
+    peak = np.array([0, 16384, -16384, 32767], dtype=np.int16)
+    out = voice.read_wav_mono16k(_write_wav(tmp_path / "a.wav", peak))
+    assert out.dtype == np.float32
+    # Normalised into [-1, 1], not left as raw integer counts.
+    assert np.all(np.abs(out) <= 1.0)
+    assert out[1] == pytest.approx(0.5, abs=1e-4)
+
+
+def test_read_wav_downmixes_stereo(tmp_path):
+    # Left and right are opposite, so a correct downmix is silence; taking one
+    # channel or interleaving both would not be.
+    stereo = np.array([8000, -8000, 8000, -8000], dtype=np.int16)
+    out = voice.read_wav_mono16k(_write_wav(tmp_path / "s.wav", stereo, channels=2))
+    assert out.size == 2
+    assert np.allclose(out, 0.0, atol=1e-6)
+
+
+def test_read_wav_resamples_to_16k(tmp_path):
+    # One second at 8 kHz must come back as one second at 16 kHz. Whisper
+    # assumes 16 kHz and silently mistimes everything if handed another rate.
+    eight_k = np.zeros(8000, dtype=np.int16)
+    out = voice.read_wav_mono16k(_write_wav(tmp_path / "r.wav", eight_k, rate=8000))
+    assert out.size == pytest.approx(16000, rel=0.01)
+
+
+def test_read_wav_rejects_unsupported_width(tmp_path):
+    import wave
+
+    path = tmp_path / "w.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(3)  # 24-bit, which numpy has no scalar type for
+        wav.setframerate(16000)
+        wav.writeframes(b"\x00" * 30)
+    with pytest.raises(ValueError, match="sample width"):
+        voice.read_wav_mono16k(path)
+
+
+def test_microphone_asr_scores_against_the_expected_sentence(monkeypatch, tmp_path):
+    """With a reference, WER is real; without one, the transcript is its own."""
+    asr = voice.MicrophoneASR()
+    monkeypatch.setattr(asr, "listen", lambda: ("put the red cub in the bowl", tmp_path))
+
+    scored = asr.transcribe("put the red cube in the bowl")
+    assert scored.source == "microphone"
+    assert scored.wer.wer > 0
+
+    blind = asr.transcribe()
+    assert blind.wer.wer == 0.0
+    assert blind.reference == blind.text

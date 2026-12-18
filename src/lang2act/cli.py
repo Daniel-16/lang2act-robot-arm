@@ -171,6 +171,73 @@ def cmd_pick(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 
 
+def cmd_listen(args: argparse.Namespace) -> int:
+    """Record a spoken command, transcribe it, then plan and execute it."""
+    from .perception import make_perception
+    from .voice import MicrophoneASR, have_recorder
+
+    if have_recorder() is None:
+        print("No recorder found. Install alsa-utils (arecord) or sox (rec).", file=sys.stderr)
+        return 2
+
+    def announce(stage: str) -> None:
+        if stage == "listening":
+            how = f"for {args.seconds:g}s" if args.seconds else "-- press Enter when done"
+            print(f"\n  [*] Speak now {how}", flush=True)
+        else:
+            print("  [*] Transcribing...", flush=True)
+
+    asr = MicrophoneASR(
+        args.model, seconds=args.seconds, device=args.device,
+        keep=args.keep, announce=announce,
+    )
+    planner = Planner(make_backend(args.llm))
+    perception = make_perception(args.perception)
+    seed, status = args.seed, 0
+    try:
+        while True:
+            result = run_command(
+                args.expect or "",
+                seed=seed,
+                planner=planner,
+                viewer=args.viewer,
+                video=args.video,
+                perception=perception,
+                asr=asr,
+                constrain_vocab=args.constrain_vocab,
+            )
+            heard = result.transcript.get("text", "").strip()
+            if not heard:
+                print("  Heard nothing. Check the microphone level and try again.")
+                if not args.loop:
+                    return 1
+                continue
+
+            print(f'\n  Heard: "{heard}"')
+            if result.vocab_corrections:
+                fixes = ", ".join(f"{a}->{b}" for a, b in result.vocab_corrections)
+                print(f'  Fixed: "{result.heard}"   ({fixes})')
+            if args.expect:
+                print(f"  WER vs what you meant to say: {result.transcript['wer']['wer']:.2f}")
+            print()
+            print(result.report)
+            status = 0 if result.outcome == "success" else 1
+
+            if args.json:
+                Path(args.json).write_text(json.dumps(result.to_dict(), indent=2, default=str))
+            if not args.loop:
+                return status
+            # A fresh layout each round, so repeated commands are not the same
+            # episode over and over.
+            seed += 1
+            print("\n" + "-" * 60)
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped.")
+        return status
+    finally:
+        perception.close()
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     """Plan and execute one natural-language command."""
     from .ablate import Ablation
@@ -284,6 +351,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="snap the transcript to this scene's object vocabulary",
     )
     sp.set_defaults(func=cmd_run)
+
+    sp = sub.add_parser("listen", help="speak a command into the microphone")
+    common(sp)
+    sp.add_argument("--llm", default=None, help="provider[:model] (default $LANG2ACT_LLM or mock)")
+    sp.add_argument("--model", default="tiny.en", help="Whisper size (tiny.en, base.en, small.en)")
+    sp.add_argument(
+        "--seconds", type=float, default=None,
+        help="fixed recording length; omit to record until you press Enter",
+    )
+    sp.add_argument("--device", default=None, help="ALSA capture device, e.g. hw:0,0")
+    sp.add_argument("--keep", default=None, help="save the recording to this .wav")
+    sp.add_argument(
+        "--expect", default=None,
+        help="the sentence you intend to say; makes the reported WER a real measurement",
+    )
+    sp.add_argument(
+        "--constrain-vocab", action="store_true",
+        help="snap the transcript to this scene's object vocabulary",
+    )
+    sp.add_argument("--perception", default="oracle", help="oracle | vision")
+    sp.add_argument("--loop", action="store_true", help="keep listening for more commands")
+    sp.add_argument("--json", default=None, help="write the episode log here")
+    sp.set_defaults(func=cmd_listen)
 
     sp = sub.add_parser("eval", help="run a frozen command set, or one of the studies")
     sp.set_defaults(func=None)

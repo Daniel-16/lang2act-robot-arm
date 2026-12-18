@@ -181,6 +181,37 @@ lang2act eval --seeds 3                                   # v1, 30 commands
 lang2act eval --commands eval/commands_v2.yaml --seeds 1  # v2, 146 commands
 ```
 
+### Speaking to it
+
+```bash
+pip install -e ".[voice]"          # faster-whisper; the tiny.en model is ~75 MB
+lang2act listen --viewer           # records until you press Enter
+lang2act listen --seconds 5        # or a fixed window
+lang2act listen --loop             # keep giving commands, new layout each time
+```
+
+Capture goes through `arecord` (or `parecord`, or sox's `rec`), so no Python
+audio package is needed. Transcription is Whisper, run locally on CPU; nothing
+is uploaded.
+
+```
+  [*] Speak now -- press Enter when done
+  [*] Transcribing...
+
+  Heard: "put the red cube in the bowl"
+  Outcome: success.
+```
+
+Two flags worth knowing. `--constrain-vocab` snaps the transcript to the
+scene's object enum, which is the mitigation studied in C1 and is what rescues
+a misheard object name. `--expect "the sentence you meant to say"` turns the
+reported WER into a **real measurement against real audio**, which is the one
+point on the C1 curve the synthetic channel cannot provide.
+
+> Live speech is a demonstration, not the instrument. It cannot be asked to sit
+> at a chosen word error rate, which is exactly why [`--voice-study`](#c1-how-far-does-a-transcription-error-travel)
+> uses a controlled channel instead.
+
 ### Choosing a planner
 
 ```bash

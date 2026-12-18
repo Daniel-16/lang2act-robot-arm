@@ -36,12 +36,17 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import signal
 import subprocess
+import sys
+import tempfile
 import wave
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+import numpy as np
 
 from .scene import COLOR_SYNONYMS, SceneInfo
 
@@ -408,6 +413,36 @@ def constrain_to_vocabulary(
 # --------------------------------------------------------------------------- #
 
 
+def read_wav_mono16k(path: str | Path) -> np.ndarray:
+    """Read a WAV into the float32 mono 16 kHz array Whisper expects.
+
+    Handles 8/16/32-bit PCM, downmixes stereo, and linearly resamples when the
+    file is not already at 16 kHz. Linear interpolation is crude for audio, but
+    the recorder writes 16 kHz already, so this only runs for files from
+    somewhere else and never on the live path.
+    """
+    with wave.open(str(path), "rb") as wav:
+        channels, width, rate = wav.getnchannels(), wav.getsampwidth(), wav.getframerate()
+        raw = wav.readframes(wav.getnframes())
+
+    dtype = {1: np.uint8, 2: np.int16, 4: np.int32}.get(width)
+    if dtype is None:
+        raise ValueError(f"unsupported WAV sample width: {width} bytes")
+    data = np.frombuffer(raw, dtype=dtype).astype(np.float32)
+    if width == 1:  # 8-bit PCM is unsigned, centred on 128
+        data = (data - 128.0) / 128.0
+    else:
+        data /= float(1 << (8 * width - 1))
+
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    if rate != 16000 and data.size:
+        n = int(round(data.size * 16000 / rate))
+        data = np.interp(np.linspace(0, data.size - 1, n),
+                         np.arange(data.size), data).astype(np.float32)
+    return np.ascontiguousarray(data, dtype=np.float32)
+
+
 class WhisperASR(ASRChannel):
     """Real transcription via faster-whisper, with optional added noise.
 
@@ -441,7 +476,14 @@ class WhisperASR(ASRChannel):
 
     def transcribe_audio(self, path: str | Path) -> str:  # pragma: no cover - needs weights
         self._load()
-        segments, _ = self._model.transcribe(str(path), beam_size=self.beam_size)
+        # Decode the WAV here rather than handing faster-whisper a path.
+        # Its own loader goes through PyAV, and PyAV 19 dropped the
+        # `metadata_errors` argument that faster-whisper 1.2 still passes, so
+        # the path-based call raises TypeError. The model accepts a float32
+        # array directly, and the files involved are 16 kHz mono WAVs we wrote
+        # ourselves, which the standard library decodes in a few lines.
+        audio = read_wav_mono16k(path)
+        segments, _ = self._model.transcribe(audio, beam_size=self.beam_size)
         return " ".join(s.text for s in segments).strip()
 
     def transcribe(  # pragma: no cover - needs weights
@@ -553,3 +595,140 @@ def summarise_transcripts(transcripts: Iterable[Transcript]) -> dict[str, Any]:
         "deletions": sum(t.wer.deletions for t in ts),
         "insertions": sum(t.wer.insertions for t in ts),
     }
+
+
+# --------------------------------------------------------------------------- #
+# Live speech, from an actual microphone
+# --------------------------------------------------------------------------- #
+
+
+def have_recorder() -> str | None:
+    """Which capture binary is available, if any."""
+    for exe in ("arecord", "parecord", "rec"):
+        if shutil.which(exe):
+            return exe
+    return None
+
+
+def record(
+    path: str | Path,
+    *,
+    seconds: float | None = None,
+    device: str | None = None,
+    rate: int = 16000,
+) -> Path:
+    """Capture mono 16 kHz audio to ``path``.
+
+    16 kHz mono is what Whisper resamples to anyway, so recording at it avoids a
+    conversion and keeps the file small. With ``seconds`` the capture is fixed
+    length; without it, recording runs until the caller's stdin sees a newline,
+    which is the push-to-talk case.
+
+    Returns the path written. Raises RuntimeError if no capture binary exists.
+    """
+    exe = have_recorder()
+    if exe is None:
+        raise RuntimeError("no recorder found; install alsa-utils (arecord) or sox (rec)")
+    path = Path(path)
+
+    if exe == "arecord":
+        cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(rate), "-c", "1", "-t", "wav"]
+        if device:
+            cmd += ["-D", device]
+        cmd += [str(path)]
+    elif exe == "parecord":
+        cmd = ["parecord", "--format=s16le", f"--rate={rate}", "--channels=1",
+               "--file-format=wav", str(path)]
+    else:  # sox's rec
+        cmd = ["rec", "-q", "-r", str(rate), "-c", "1", "-b", "16", str(path)]
+
+    if seconds is not None:
+        if exe == "arecord":
+            cmd += ["-d", str(int(seconds))]
+        elif exe == "rec":
+            cmd += ["trim", "0", str(seconds)]
+        else:
+            cmd = cmd[:1] + ["--latency-msec=50"] + cmd[1:]
+        subprocess.run(cmd, check=True)
+        return path
+
+    proc = subprocess.Popen(cmd)
+    try:
+        sys.stdin.readline()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        # SIGINT, not SIGTERM: the recorders finalise the WAV header on
+        # interrupt, and a terminated process leaves a file with a zero-length
+        # data chunk that every decoder then reads as silence.
+        proc.send_signal(signal.SIGINT)
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:  # pragma: no cover - defensive
+            proc.kill()
+    return path
+
+
+class MicrophoneASR(ASRChannel):
+    """Record from the microphone, then transcribe with Whisper.
+
+    Unlike :class:`SyntheticASR` this cannot be asked to sit at a chosen word
+    error rate, so it is a demonstration rather than the measuring instrument.
+    It is still worth having: it is the one path that proves the pipeline works
+    on real speech rather than on a model of speech.
+
+    When the caller supplies no reference text there is nothing to score the
+    transcription against, so the transcript is treated as its own reference and
+    WER is 0 by construction. Pass the sentence you intend to read aloud to get
+    a real WER against real audio.
+    """
+
+    name = "microphone"
+
+    def __init__(
+        self,
+        model_size: str = "tiny.en",
+        *,
+        seconds: float | None = None,
+        device: str | None = None,
+        keep: str | Path | None = None,
+        compute_type: str = "int8",
+        announce: Callable[[str], None] | None = None,
+    ) -> None:
+        self.whisper = WhisperASR(model_size, compute_type=compute_type)
+        self.seconds = seconds
+        self.device = device
+        self.keep = Path(keep) if keep else None
+        #: Called with "listening" then "transcribing". The recorder gives no
+        #: feedback of its own, and a silent terminal during capture is
+        #: indistinguishable from a hang, so the caller gets to say something.
+        self.announce = announce
+
+    def _say(self, stage: str) -> None:
+        if self.announce is not None:
+            self.announce(stage)
+
+    def listen(self) -> tuple[str, Path]:
+        """Record one utterance and return ``(text, wav_path)``."""
+        # Load the model before opening the microphone: the first load pulls
+        # weights off disk and takes seconds, and doing it after the prompt
+        # would silently swallow the start of the utterance.
+        self.whisper._load()
+        if self.keep is not None:
+            self.keep.parent.mkdir(parents=True, exist_ok=True)
+            self._say("listening")
+            record(self.keep, seconds=self.seconds, device=self.device)
+            self._say("transcribing")
+            return self.whisper.transcribe_audio(self.keep), self.keep
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "utterance.wav"
+            self._say("listening")
+            record(target, seconds=self.seconds, device=self.device)
+            self._say("transcribing")
+            return self.whisper.transcribe_audio(target), target
+
+    def transcribe(self, command: str = "", *, info: SceneInfo | None = None) -> Transcript:
+        text, _ = self.listen()
+        reference = command or text
+        return Transcript(reference, text, word_error_rate(reference, text),
+                          source="microphone")
