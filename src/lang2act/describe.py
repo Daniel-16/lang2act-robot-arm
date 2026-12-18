@@ -9,10 +9,29 @@ separately from *planning* and *control*.
 
 from __future__ import annotations
 
+from typing import Callable
+
 import numpy as np
 
 from .scene import SceneInfo, is_inside_region, object_pos
 from .robot import Robot
+
+#: A pose lookup: name -> (3,) position, or None to fall back to ground truth.
+PoseSource = Callable[[str], "np.ndarray | None"] | None
+
+
+def _pos_of(robot: Robot, name: str, poses: PoseSource = None) -> np.ndarray:
+    """The position to *describe*: perceived when perception is active.
+
+    The planner must be told what the robot believes, not what is true --
+    otherwise a perception error could never cause a planning mistake, and the
+    eval's perception column would stay empty for a second reason.
+    """
+    if poses is not None:
+        believed = poses(name)
+        if believed is not None:
+            return np.asarray(believed, dtype=float)
+    return object_pos(robot.model, robot.data, robot.info.objects[name].body)
 
 FRAME_NOTE = (
     "Coordinates are in metres on the table surface (z = 0 is the table top). "
@@ -21,7 +40,9 @@ FRAME_NOTE = (
 )
 
 
-def object_state(robot: Robot, name: str, *, held: str | None = None) -> str:
+def object_state(
+    robot: Robot, name: str, *, held: str | None = None, poses: PoseSource = None
+) -> str:
     """One of ``held``, ``in the bowl``, ``on the table``."""
     info = robot.info
     if held == name:
@@ -29,13 +50,20 @@ def object_state(robot: Robot, name: str, *, held: str | None = None) -> str:
     for region in info.regions:
         if is_inside_region(robot.model, robot.data, info, name, region):
             return f"inside the {region}"
-    z = float(object_pos(robot.model, robot.data, info.objects[name].body)[2])
+    z = float(_pos_of(robot, name, poses)[2])
     if z > info.table_z + info.objects[name].rest_z + 0.02:
         return "in the air"
     return "on the table"
 
 
-def describe_scene(robot: Robot, *, held: str | None = None, include_frame: bool = True) -> str:
+def describe_scene(
+    robot: Robot,
+    *,
+    held: str | None = None,
+    include_frame: bool = True,
+    poses: PoseSource = None,
+    missing: list[str] | None = None,
+) -> str:
     """A compact, deterministic English description of the current scene."""
     info: SceneInfo = robot.info
     lines: list[str] = []
@@ -43,17 +71,22 @@ def describe_scene(robot: Robot, *, held: str | None = None, include_frame: bool
         lines.append(FRAME_NOTE)
     lines.append("Objects:")
 
+    unseen = set(missing or [])
     for name in info.cubes:
+        if name in unseen:
+            # Not detected this frame. Saying nothing would be a quiet lie; the
+            # planner is told the scene is incomplete so it can ask.
+            continue
         o = info.objects[name]
-        p = object_pos(robot.model, robot.data, o.body)
+        p = _pos_of(robot, name, poses)
         lines.append(
             f"- {name}: a {o.color} cube {o.radius * 200:.0f} cm on a side, "
             f"at x={p[0]:+.3f}, y={p[1]:+.3f}, z={p[2]:+.3f}, "
-            f"{object_state(robot, name, held=held)}"
+            f"{object_state(robot, name, held=held, poses=poses)}"
         )
     for name in info.regions:
         o = info.objects[name]
-        p = object_pos(robot.model, robot.data, o.body)
+        p = _pos_of(robot, name, poses)
         contents = [
             c for c in info.cubes if is_inside_region(robot.model, robot.data, info, c, name)
         ]
@@ -61,6 +94,12 @@ def describe_scene(robot: Robot, *, held: str | None = None, include_frame: bool
             f"- {name}: a {o.color} {o.kind}, inner radius {o.radius * 100:.0f} cm, "
             f"rim {o.rim_z * 100:.0f} cm high, at x={p[0]:+.3f}, y={p[1]:+.3f}. "
             f"Contains: {', '.join(contents) if contents else 'nothing'}"
+        )
+
+    if unseen:
+        lines.append(
+            f"Note: {len(unseen)} object(s) expected in this scene were not "
+            "detected and are not listed above."
         )
 
     tcp = robot.tcp_pos
@@ -77,7 +116,8 @@ def describe_objects(info: SceneInfo) -> str:
     return ", ".join(info.names)
 
 
-def pairwise_relations(robot: Robot) -> str:
+def pairwise_relations(robot: Robot, *, poses: PoseSource = None,
+                       missing: list[str] | None = None) -> str:
     """Relational facts a planner would otherwise have to derive from coordinates.
 
     Supplying these explicitly is what lifts the "relational" eval category from
@@ -85,10 +125,11 @@ def pairwise_relations(robot: Robot) -> str:
     comparison is cheap and exact to do here.
     """
     info = robot.info
-    cubes = info.cubes
+    unseen = set(missing or [])
+    cubes = [c for c in info.cubes if c not in unseen]
     if not cubes:
         return ""
-    pos = {n: object_pos(robot.model, robot.data, info.objects[n].body) for n in info.names}
+    pos = {n: _pos_of(robot, n, poses) for n in info.names if n not in unseen}
     lines = ["Spatial facts:"]
 
     for region in info.regions:
@@ -107,7 +148,21 @@ def pairwise_relations(robot: Robot) -> str:
     return "\n".join(lines)
 
 
-def full_observation(robot: Robot, *, held: str | None = None) -> str:
-    """The exact text handed to the planner."""
-    parts = [describe_scene(robot, held=held), pairwise_relations(robot)]
+def full_observation(
+    robot: Robot,
+    *,
+    held: str | None = None,
+    poses: PoseSource = None,
+    missing: list[str] | None = None,
+) -> str:
+    """The exact text handed to the planner.
+
+    ``poses`` and ``missing`` come from a :class:`~lang2act.perception.
+    PerceptionReport` when vision is active; both default to the v1 behaviour of
+    reading the simulator directly.
+    """
+    parts = [
+        describe_scene(robot, held=held, poses=poses, missing=missing),
+        pairwise_relations(robot, poses=poses, missing=missing),
+    ]
     return "\n".join(p for p in parts if p)

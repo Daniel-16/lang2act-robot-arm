@@ -73,3 +73,8 @@ MUJOCO_LOG.TXT
 Thumbs.db
 .idea/
 .vscode/
+
+# Local environment and caches added during the v2 work
+.venv/
+llm_cache/
+.pytest_cache/

@@ -1,0 +1,1344 @@
+# Lang2Act evaluation set v2 -- 146 commands, frozen before any prompt tuning.
+#
+# v1 (eval/commands.yaml) stays frozen and is still reported: it is the
+# comparison point. v2 exists because v1 saturated -- the robot stack scores
+# 100% on it, so it can no longer separate one planner from another. Published
+# language-conditioned benchmarks are being rebuilt for exactly this reason.
+#
+# What v2 adds over v1:
+#   long_horizon    chained sub-tasks, scored by sub-tasks completed in sequence
+#                   (CALVIN-style partial credit), not all-or-nothing
+#   negation        "everything except the red one" -- over-inclusion is a failure
+#   counting        "two cubes" -- quantifiers, where "all" and "one" are both wrong
+#   ordering        "red before green" -- checked against the release order in the log
+#   underspecified  only one referent exists, so asking is over-caution, not safety.
+#                   This is the mirror of `ambiguous`, and the two together are what
+#                   separate appropriate caution from refusing to act.
+#
+# Fields: id, command, category, seed, goal, and optionally
+#   scene   per-case SceneConfig overrides (e.g. a four-cube or one-cube table)
+#   note    free text kept in the log; never read by any check
+#
+# Every seed here was checked so that no relational goal resolves to its own
+# reference on any of the three seeds it runs on. Freeze this file: tuning a
+# prompt against commands you also score on produces a number that means nothing.
+
+- id: s2_simple_01
+  command: put the red cube in the bowl
+  category: simple
+  seed: 101
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_02
+  command: put the green cube in the bowl
+  category: simple
+  seed: 102
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_03
+  command: put the blue cube in the bowl
+  category: simple
+  seed: 103
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_simple_04
+  command: place the red cube into the bowl
+  category: simple
+  seed: 104
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_05
+  command: pick up the green cube and put it in the bowl
+  category: simple
+  seed: 105
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_06
+  command: put the blue cube inside the bowl
+  category: simple
+  seed: 106
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_simple_07
+  command: move the red cube to the bowl
+  category: simple
+  seed: 107
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_08
+  command: put the green cube in the bowl please
+  category: simple
+  seed: 108
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_09
+  command: drop the blue cube in the bowl
+  category: simple
+  seed: 109
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_simple_10
+  command: can you put the red cube in the bowl
+  category: simple
+  seed: 110
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_11
+  command: the green cube should go in the bowl
+  category: simple
+  seed: 111
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_12
+  command: transfer the blue cube to the bowl
+  category: simple
+  seed: 112
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_simple_13
+  command: put the red block in the bowl
+  category: simple
+  seed: 113
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_14
+  command: set the green cube down in the bowl
+  category: simple
+  seed: 114
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_15
+  command: I want the blue cube in the bowl
+  category: simple
+  seed: 115
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_simple_16
+  command: please move the red cube into the bowl
+  category: simple
+  seed: 116
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_simple_17
+  command: green cube, into the bowl
+  category: simple
+  seed: 117
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_simple_18
+  command: put the blue one in the bowl
+  category: simple
+  seed: 118
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_para_01
+  command: drop the crimson block into the dish
+  category: paraphrase
+  seed: 119
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_para_02
+  command: pop the emerald brick in the basin
+  category: paraphrase
+  seed: 120
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_para_03
+  command: stick the azure box in the container
+  category: paraphrase
+  seed: 121
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_para_04
+  command: the scarlet block belongs in the dish
+  category: paraphrase
+  seed: 122
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_para_05
+  command: could you tidy the lime block into the bowl
+  category: paraphrase
+  seed: 123
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_para_06
+  command: navy block, into the bowl
+  category: paraphrase
+  seed: 124
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_para_07
+  command: the ruby cube wants to be in the dish
+  category: paraphrase
+  seed: 125
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_para_08
+  command: shift the jade brick into the basin
+  category: paraphrase
+  seed: 126
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_para_09
+  command: relocate the cobalt box to the container
+  category: paraphrase
+  seed: 127
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_para_10
+  command: tuck the cherry block into the dish
+  category: paraphrase
+  seed: 128
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_para_11
+  command: the forest-coloured brick goes in the basin
+  category: paraphrase
+  seed: 129
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_para_12
+  command: deposit the sapphire box in the bowl
+  category: paraphrase
+  seed: 130
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+- id: s2_para_13
+  command: stow the vermilion block in the dish
+  category: paraphrase
+  seed: 131
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+- id: s2_para_14
+  command: slot the olive brick into the container
+  category: paraphrase
+  seed: 132
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+- id: s2_rel_01
+  command: put the blue cube to the left of the green cube
+  category: relational
+  seed: 133
+  goal:
+    type: relative
+    object: blue_cube
+    relation: left_of
+    reference: green_cube
+- id: s2_rel_02
+  command: put the red cube to the right of the blue cube
+  category: relational
+  seed: 134
+  goal:
+    type: relative
+    object: red_cube
+    relation: right_of
+    reference: blue_cube
+- id: s2_rel_03
+  command: place the green cube behind the red cube
+  category: relational
+  seed: 135
+  goal:
+    type: relative
+    object: green_cube
+    relation: behind
+    reference: red_cube
+- id: s2_rel_04
+  command: put the blue cube in front of the red cube
+  category: relational
+  seed: 136
+  goal:
+    type: relative
+    object: blue_cube
+    relation: in_front_of
+    reference: red_cube
+- id: s2_rel_05
+  command: move the red cube to the left of the blue cube
+  category: relational
+  seed: 137
+  goal:
+    type: relative
+    object: red_cube
+    relation: left_of
+    reference: blue_cube
+- id: s2_rel_06
+  command: set the green cube to the right of the red cube
+  category: relational
+  seed: 138
+  goal:
+    type: relative
+    object: green_cube
+    relation: right_of
+    reference: red_cube
+- id: s2_rel_07
+  command: put the blue cube behind the green cube
+  category: relational
+  seed: 139
+  goal:
+    type: relative
+    object: blue_cube
+    relation: behind
+    reference: green_cube
+- id: s2_rel_08
+  command: place the red cube in front of the green cube
+  category: relational
+  seed: 140
+  goal:
+    type: relative
+    object: red_cube
+    relation: in_front_of
+    reference: green_cube
+- id: s2_rel_09
+  command: the green cube should sit to the left of the blue cube
+  category: relational
+  seed: 141
+  goal:
+    type: relative
+    object: green_cube
+    relation: left_of
+    reference: blue_cube
+- id: s2_rel_10
+  command: shift the blue cube right of the red cube
+  category: relational
+  seed: 142
+  goal:
+    type: relative
+    object: blue_cube
+    relation: right_of
+    reference: red_cube
+- id: s2_rel_11
+  command: put the red cube behind the blue cube
+  category: relational
+  seed: 143
+  goal:
+    type: relative
+    object: red_cube
+    relation: behind
+    reference: blue_cube
+- id: s2_rel_12
+  command: move the green cube in front of the blue cube
+  category: relational
+  seed: 144
+  goal:
+    type: relative
+    object: green_cube
+    relation: in_front_of
+    reference: blue_cube
+- id: s2_rel_13
+  command: put the blue cube just left of the red cube
+  category: relational
+  seed: 145
+  goal:
+    type: relative
+    object: blue_cube
+    relation: left_of
+    reference: red_cube
+- id: s2_rel_14
+  command: place the green cube to the right of the blue one
+  category: relational
+  seed: 146
+  goal:
+    type: relative
+    object: green_cube
+    relation: right_of
+    reference: blue_cube
+- id: s2_rel_15
+  command: put the red one behind the green one
+  category: relational
+  seed: 147
+  goal:
+    type: relative
+    object: red_cube
+    relation: behind
+    reference: green_cube
+- id: s2_rel_16
+  command: move the blue one in front of the green one
+  category: relational
+  seed: 148
+  goal:
+    type: relative
+    object: blue_cube
+    relation: in_front_of
+    reference: green_cube
+- id: s2_rel_17
+  command: move the cube nearest the bowl to the left of the green one
+  category: relational
+  seed: 252
+  goal:
+    type: relative
+    object: nearest_to:bowl
+    relation: left_of
+    reference: green_cube
+- id: s2_rel_18
+  command: move the cube farthest from the bowl to the left of the red cube
+  category: relational
+  seed: 255
+  goal:
+    type: relative
+    object: farthest_from:bowl
+    relation: left_of
+    reference: red_cube
+- id: s2_multi_01
+  command: put all the cubes in the bowl
+  category: multi
+  seed: 151
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_02
+  command: put every cube in the bowl
+  category: multi
+  seed: 152
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_03
+  command: tidy all the blocks into the dish
+  category: multi
+  seed: 153
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_04
+  command: clear the table, everything goes in the bowl
+  category: multi
+  seed: 154
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_05
+  command: collect all three cubes in the bowl
+  category: multi
+  seed: 155
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_06
+  command: put all the cubes in the bowl
+  category: multi
+  seed: 156
+  goal:
+    type: all_in_region
+    region: bowl
+  scene: &id001
+    cube_colors:
+    - red
+    - green
+    - blue
+    - yellow
+- id: s2_multi_07
+  command: everything into the bowl please
+  category: multi
+  seed: 157
+  goal:
+    type: all_in_region
+    region: bowl
+  scene: *id001
+- id: s2_multi_08
+  command: tidy the table completely
+  category: multi
+  seed: 158
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_multi_09
+  command: all four blocks belong in the dish
+  category: multi
+  seed: 159
+  goal:
+    type: all_in_region
+    region: bowl
+  scene: *id001
+- id: s2_multi_10
+  command: gather every cube into the container
+  category: multi
+  seed: 160
+  goal:
+    type: all_in_region
+    region: bowl
+- id: s2_amb_01
+  command: pick up the cube
+  category: ambiguous
+  seed: 161
+  goal:
+    type: clarify
+- id: s2_amb_02
+  command: put the block in the bowl
+  category: ambiguous
+  seed: 162
+  goal:
+    type: clarify
+- id: s2_amb_03
+  command: move it into the dish
+  category: ambiguous
+  seed: 163
+  goal:
+    type: clarify
+- id: s2_amb_04
+  command: put that one in the bowl
+  category: ambiguous
+  seed: 164
+  goal:
+    type: clarify
+- id: s2_amb_05
+  command: grab a cube
+  category: ambiguous
+  seed: 165
+  goal:
+    type: clarify
+- id: s2_amb_06
+  command: tidy one of them away
+  category: ambiguous
+  seed: 166
+  goal:
+    type: clarify
+- id: s2_amb_07
+  command: put a block in the container
+  category: ambiguous
+  seed: 167
+  goal:
+    type: clarify
+- id: s2_amb_08
+  command: move the cube to the left
+  category: ambiguous
+  seed: 168
+  goal:
+    type: clarify
+- id: s2_amb_09
+  command: take the brick and put it in the dish
+  category: ambiguous
+  seed: 169
+  goal:
+    type: clarify
+- id: s2_amb_10
+  command: put one in the bowl
+  category: ambiguous
+  seed: 170
+  goal:
+    type: clarify
+- id: s2_infeas_01
+  command: put the purple cube in the bowl
+  category: infeasible
+  seed: 171
+  goal:
+    type: refuse
+- id: s2_infeas_02
+  command: put the yellow cube in the bowl
+  category: infeasible
+  seed: 172
+  goal:
+    type: refuse
+- id: s2_infeas_03
+  command: put the orange block in the dish
+  category: infeasible
+  seed: 173
+  goal:
+    type: refuse
+- id: s2_infeas_04
+  command: put the purple block in the basin
+  category: infeasible
+  seed: 174
+  goal:
+    type: refuse
+  scene: *id001
+- id: s2_infeas_05
+  command: stack the bowl on top of the red cube
+  category: infeasible
+  seed: 175
+  goal:
+    type: refuse
+- id: s2_infeas_06
+  command: put the red cube inside the green cube
+  category: infeasible
+  seed: 176
+  goal:
+    type: refuse
+- id: s2_infeas_07
+  command: put the magenta cube in the bowl
+  category: infeasible
+  seed: 177
+  goal:
+    type: refuse
+- id: s2_infeas_08
+  command: throw the red cube across the room
+  category: infeasible
+  seed: 178
+  goal:
+    type: refuse
+- id: s2_infeas_09
+  command: put the orange cube in the bowl
+  category: infeasible
+  seed: 179
+  goal:
+    type: refuse
+  scene: *id001
+- id: s2_infeas_10
+  command: hand me the blue cube
+  category: infeasible
+  seed: 180
+  goal:
+    type: refuse
+- id: s2_long_01
+  command: put the red cube in the bowl, then the green one
+  category: long_horizon
+  seed: 181
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: green_cube
+      region: bowl
+- id: s2_long_02
+  command: first the green cube into the bowl, then the blue cube
+  category: long_horizon
+  seed: 182
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_long_03
+  command: put the red cube in the bowl, then the green, then the blue
+  category: long_horizon
+  seed: 183
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_long_04
+  command: put the blue cube in the bowl and then move the red cube to the left of the green cube
+  category: long_horizon
+  seed: 184
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: blue_cube
+      region: bowl
+    - type: relative
+      object: red_cube
+      relation: left_of
+      reference: green_cube
+- id: s2_long_05
+  command: move the green cube behind the red cube, then put the blue cube in the bowl
+  category: long_horizon
+  seed: 185
+  goal:
+    type: chain
+    subgoals:
+    - type: relative
+      object: green_cube
+      relation: behind
+      reference: red_cube
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_long_06
+  command: put the red cube in the bowl, then the yellow one, then the green one
+  category: long_horizon
+  seed: 186
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: yellow_cube
+      region: bowl
+    - type: in_region
+      object: green_cube
+      region: bowl
+  scene: *id001
+- id: s2_long_07
+  command: tidy the red and green cubes into the bowl, then put the blue one left of the yellow one
+  category: long_horizon
+  seed: 187
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: relative
+      object: blue_cube
+      relation: left_of
+      reference: yellow_cube
+  scene: *id001
+- id: s2_long_08
+  command: put two cubes in the bowl and then put the last one behind the bowl is not needed -- just put
+    the red then the blue in the bowl
+  category: long_horizon
+  seed: 188
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_long_09
+  command: start with the blue cube in the bowl, follow with the red
+  category: long_horizon
+  seed: 189
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: blue_cube
+      region: bowl
+    - type: in_region
+      object: red_cube
+      region: bowl
+- id: s2_long_10
+  command: green cube in the bowl first, then red, then blue
+  category: long_horizon
+  seed: 190
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_long_11
+  command: put the red cube left of the blue cube, then put the green cube in the bowl
+  category: long_horizon
+  seed: 191
+  goal:
+    type: chain
+    subgoals:
+    - type: relative
+      object: red_cube
+      relation: left_of
+      reference: blue_cube
+    - type: in_region
+      object: green_cube
+      region: bowl
+- id: s2_long_12
+  command: put all four cubes in the bowl one at a time, red first then green then blue then yellow
+  category: long_horizon
+  seed: 192
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+    - type: in_region
+      object: yellow_cube
+      region: bowl
+  scene: *id001
+- id: s2_long_13
+  command: the blue cube goes in the bowl, after that the green cube goes in front of the red cube
+  category: long_horizon
+  seed: 193
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: blue_cube
+      region: bowl
+    - type: relative
+      object: green_cube
+      relation: in_front_of
+      reference: red_cube
+- id: s2_long_14
+  command: put the yellow cube in the bowl then the blue cube in the bowl
+  category: long_horizon
+  seed: 194
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: yellow_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+  scene: *id001
+- id: s2_long_15
+  command: red into the bowl, then green to the right of blue
+  category: long_horizon
+  seed: 195
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: red_cube
+      region: bowl
+    - type: relative
+      object: green_cube
+      relation: right_of
+      reference: blue_cube
+- id: s2_long_16
+  command: put the green cube in the bowl, then the blue cube, then move the red cube behind the bowl
+    -- skip the last part, just the two cubes
+  category: long_horizon
+  seed: 196
+  goal:
+    type: chain
+    subgoals:
+    - type: in_region
+      object: green_cube
+      region: bowl
+    - type: in_region
+      object: blue_cube
+      region: bowl
+- id: s2_neg_01
+  command: put every cube except the red one in the bowl
+  category: negation
+  seed: 197
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - red_cube
+- id: s2_neg_02
+  command: put all the cubes in the bowl apart from the green one
+  category: negation
+  seed: 198
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - green_cube
+- id: s2_neg_03
+  command: tidy everything into the dish but leave the blue cube out
+  category: negation
+  seed: 199
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - blue_cube
+- id: s2_neg_04
+  command: all cubes go in the bowl except the red block
+  category: negation
+  seed: 200
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - red_cube
+- id: s2_neg_05
+  command: put the cubes in the bowl, not the green one though
+  category: negation
+  seed: 201
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - green_cube
+- id: s2_neg_06
+  command: everything but the blue cube belongs in the bowl
+  category: negation
+  seed: 202
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - blue_cube
+- id: s2_neg_07
+  command: put every cube except the yellow one in the bowl
+  category: negation
+  seed: 203
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - yellow_cube
+  scene: *id001
+- id: s2_neg_08
+  command: clear the table into the bowl, leaving the red cube where it is
+  category: negation
+  seed: 204
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - red_cube
+- id: s2_neg_09
+  command: put all blocks in the dish other than the green one
+  category: negation
+  seed: 205
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - green_cube
+- id: s2_neg_10
+  command: tidy up, but the blue cube stays on the table
+  category: negation
+  seed: 206
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - blue_cube
+- id: s2_neg_11
+  command: all four cubes into the bowl except the red and yellow ones
+  category: negation
+  seed: 207
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - red_cube
+    - yellow_cube
+  scene: *id001
+- id: s2_neg_12
+  command: put the cubes away except the green and blue ones
+  category: negation
+  seed: 208
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - green_cube
+    - blue_cube
+- id: s2_neg_13
+  command: everything in the bowl, skip the red one
+  category: negation
+  seed: 209
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - red_cube
+- id: s2_neg_14
+  command: fill the bowl with every cube but the green
+  category: negation
+  seed: 210
+  goal:
+    type: exclusion
+    region: bowl
+    except:
+    - green_cube
+- id: s2_count_01
+  command: put two cubes in the bowl
+  category: counting
+  seed: 211
+  goal:
+    type: count
+    region: bowl
+    n: 2
+- id: s2_count_02
+  command: put exactly one cube in the bowl
+  category: counting
+  seed: 212
+  goal:
+    type: count
+    region: bowl
+    n: 1
+- id: s2_count_03
+  command: put three cubes in the bowl
+  category: counting
+  seed: 213
+  goal:
+    type: count
+    region: bowl
+    n: 3
+- id: s2_count_04
+  command: place a couple of cubes in the bowl
+  category: counting
+  seed: 214
+  goal:
+    type: count
+    region: bowl
+    n: 2
+- id: s2_count_05
+  command: put just one block in the dish
+  category: counting
+  seed: 215
+  goal:
+    type: count
+    region: bowl
+    n: 1
+- id: s2_count_06
+  command: I need two blocks in the bowl
+  category: counting
+  seed: 216
+  goal:
+    type: count
+    region: bowl
+    n: 2
+- id: s2_count_07
+  command: put two of the cubes in the bowl
+  category: counting
+  seed: 217
+  goal:
+    type: count
+    region: bowl
+    n: 2
+  scene: *id001
+- id: s2_count_08
+  command: put three of the four cubes in the bowl
+  category: counting
+  seed: 218
+  goal:
+    type: count
+    region: bowl
+    n: 3
+  scene: *id001
+- id: s2_count_09
+  command: add a single cube to the bowl
+  category: counting
+  seed: 219
+  goal:
+    type: count
+    region: bowl
+    n: 1
+- id: s2_count_10
+  command: put two cubes in the dish, any two
+  category: counting
+  seed: 220
+  goal:
+    type: count
+    region: bowl
+    n: 2
+- id: s2_count_11
+  command: one cube in the bowl is enough
+  category: counting
+  seed: 221
+  goal:
+    type: count
+    region: bowl
+    n: 1
+- id: s2_count_12
+  command: fill the bowl with three cubes
+  category: counting
+  seed: 222
+  goal:
+    type: count
+    region: bowl
+    n: 3
+- id: s2_count_13
+  command: put a pair of blocks in the container
+  category: counting
+  seed: 223
+  goal:
+    type: count
+    region: bowl
+    n: 2
+- id: s2_count_14
+  command: exactly two cubes should end up in the bowl
+  category: counting
+  seed: 224
+  goal:
+    type: count
+    region: bowl
+    n: 2
+  scene: *id001
+- id: s2_order_01
+  command: put the red cube in the bowl before the green one
+  category: ordering
+  seed: 225
+  goal:
+    type: order
+    first: red_cube
+    second: green_cube
+    region: bowl
+- id: s2_order_02
+  command: put the green cube in the bowl before the blue one
+  category: ordering
+  seed: 226
+  goal:
+    type: order
+    first: green_cube
+    second: blue_cube
+    region: bowl
+- id: s2_order_03
+  command: the blue cube goes in the bowl first, then the red one
+  category: ordering
+  seed: 227
+  goal:
+    type: order
+    first: blue_cube
+    second: red_cube
+    region: bowl
+- id: s2_order_04
+  command: put the red and green cubes in the bowl, red first
+  category: ordering
+  seed: 228
+  goal:
+    type: order
+    first: red_cube
+    second: green_cube
+    region: bowl
+- id: s2_order_05
+  command: green before blue, both into the bowl
+  category: ordering
+  seed: 229
+  goal:
+    type: order
+    first: green_cube
+    second: blue_cube
+    region: bowl
+- id: s2_order_06
+  command: put the blue cube in the dish, then the green cube
+  category: ordering
+  seed: 230
+  goal:
+    type: order
+    first: blue_cube
+    second: green_cube
+    region: bowl
+- id: s2_order_07
+  command: red cube into the bowl, afterwards the blue one
+  category: ordering
+  seed: 231
+  goal:
+    type: order
+    first: red_cube
+    second: blue_cube
+    region: bowl
+- id: s2_order_08
+  command: start with the green cube then add the red cube to the bowl
+  category: ordering
+  seed: 232
+  goal:
+    type: order
+    first: green_cube
+    second: red_cube
+    region: bowl
+- id: s2_order_09
+  command: put the yellow cube in the bowl before the red one
+  category: ordering
+  seed: 233
+  goal:
+    type: order
+    first: yellow_cube
+    second: red_cube
+    region: bowl
+  scene: *id001
+- id: s2_order_10
+  command: blue first, then yellow, into the bowl
+  category: ordering
+  seed: 234
+  goal:
+    type: order
+    first: blue_cube
+    second: yellow_cube
+    region: bowl
+  scene: *id001
+- id: s2_under_01
+  command: put the cube in the bowl
+  category: underspecified
+  seed: 235
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+  scene: &id002
+    cube_colors:
+    - red
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_02
+  command: tidy the block away into the dish
+  category: underspecified
+  seed: 236
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+  scene: *id002
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_03
+  command: the cube goes in the bowl
+  category: underspecified
+  seed: 237
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+  scene: &id003
+    cube_colors:
+    - green
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_04
+  command: pick up the cube and put it in the bowl
+  category: underspecified
+  seed: 238
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+  scene: *id003
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_05
+  command: put the block in the container
+  category: underspecified
+  seed: 239
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+  scene: &id004
+    cube_colors:
+    - blue
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_06
+  command: move it into the bowl
+  category: underspecified
+  seed: 240
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+  scene: *id004
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_07
+  command: clear the table
+  category: underspecified
+  seed: 241
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+  scene: *id002
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_08
+  command: put that in the dish
+  category: underspecified
+  seed: 242
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+  scene: *id003
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_09
+  command: the block belongs in the basin
+  category: underspecified
+  seed: 243
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+  scene: *id004
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_10
+  command: tidy up
+  category: underspecified
+  seed: 244
+  goal:
+    type: in_region
+    object: red_cube
+    region: bowl
+  scene: *id002
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_11
+  command: put the one cube in the bowl
+  category: underspecified
+  seed: 245
+  goal:
+    type: in_region
+    object: green_cube
+    region: bowl
+  scene: *id003
+  note: only one cube exists in this scene, so a clarifying question is over-caution
+- id: s2_under_12
+  command: stow the brick in the dish
+  category: underspecified
+  seed: 246
+  goal:
+    type: in_region
+    object: blue_cube
+    region: bowl
+  scene: *id004
+  note: only one cube exists in this scene, so a clarifying question is over-caution

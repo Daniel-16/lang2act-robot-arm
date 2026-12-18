@@ -23,7 +23,7 @@ Failure reasons are a closed vocabulary -- the eval report groups by them:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -94,7 +94,15 @@ class Skills:
     #: Minimum clearance between a drop spot and anything already in the region.
     MIN_SPOT_GAP = 0.05
 
-    def __init__(self, robot: Robot, info: SceneInfo | None = None) -> None:
+    def __init__(
+        self,
+        robot: Robot,
+        info: SceneInfo | None = None,
+        *,
+        pose_source: Callable[[str], Any] | None = None,
+    ) -> None:
+        #: Optional override for believed object poses; see :meth:`_pos`.
+        self.pose_source = pose_source
         self.robot = robot
         self.info = info or robot.info
         self.held: str | None = None
@@ -115,8 +123,24 @@ class Skills:
     def _obj(self, name: str):
         return self.info.objects[name]
 
-    def _pos(self, name: str) -> np.ndarray:
+    def _truth_pos(self, name: str) -> np.ndarray:
+        """Ground truth from the simulator. Postconditions use only this."""
         return object_pos(self.model, self.data, self._obj(name).body)
+
+    def _pos(self, name: str) -> np.ndarray:
+        """Where the robot *believes* ``name`` is, and so where it will reach.
+
+        Under oracle perception this is ground truth. Under vision it is the
+        detector's estimate, which is the whole point: a pose error here makes
+        the fingers close on an edge and the grasp postcondition fail for real.
+        Postconditions deliberately keep reading :meth:`_truth_pos`, because the
+        simulator -- not the camera -- decides whether it worked.
+        """
+        if self.pose_source is not None:
+            believed = self.pose_source(name)
+            if believed is not None:
+                return np.asarray(believed, dtype=float)
+        return self._truth_pos(name)
 
     def _top_z(self, name: str) -> float:
         """Height of the "working surface" of an object: its centre, or a region's rim."""
@@ -240,7 +264,7 @@ class Skills:
             self.held = None
             return SkillResult(False, "object_dropped", {"target": body})
 
-        obj_z = float(self._pos(self.held)[2])
+        obj_z = float(self._truth_pos(self.held)[2])
         clearance = obj_z - (self.info.table_z + self._obj(self.held).rest_z)
         if clearance < 0.03:
             return SkillResult(
@@ -297,7 +321,7 @@ class Skills:
             self.held = None
             return SkillResult(False, "object_dropped", {"target": held_body})
 
-        obj_xy = self._pos(self.held)[:2]
+        obj_xy = self._truth_pos(self.held)[:2]
         dist = float(np.linalg.norm(obj_xy - goal[:2]))
         if dist > tol:
             return SkillResult(
@@ -420,7 +444,7 @@ class Skills:
             return SkillResult(False, "object_stuck", {"target": released})
 
         pending, self._pending_target = self._pending_target, None
-        info: dict[str, Any] = {"target": released, "object_pos": self._pos(released)}
+        info: dict[str, Any] = {"target": released, "object_pos": self._truth_pos(released)}
         if pending is None:
             return SkillResult(True, info=info)
 

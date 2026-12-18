@@ -16,7 +16,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .ablate import Ablation, transform_observation
 from .describe import full_observation
+from .perception import OraclePerception, PerceptionBackend, PerceptionReport
 from .planner import Plan, PlanAttempt, Planner, Step
 from .robot import Robot, VideoHook, make_hooks
 from .scene import SceneConfig, is_inside_region
@@ -82,6 +84,10 @@ class EpisodeResult:
     tokens: dict[str, int] = field(default_factory=dict)
     model: str = ""
     video: str = ""
+    #: One entry per perception query, from :class:`PerceptionReport.as_dict`.
+    perception: list[dict[str, Any]] = field(default_factory=list)
+    #: Which information channels were cut, if any. See :mod:`lang2act.ablate`.
+    ablation: dict[str, bool] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -102,11 +108,17 @@ class Executor:
         skills: Skills | None = None,
         *,
         planner: Planner | None = None,
+        perception: PerceptionBackend | None = None,
+        ablation: Ablation | None = None,
         max_grasp_retries: int = 2,
         allow_replan: bool = True,
     ) -> None:
         self.robot = robot
         self.skills = skills or Skills(robot)
+        self.perception: PerceptionBackend = perception or OraclePerception()
+        self.ablation = ablation or Ablation()
+        #: Every perception query made this episode, for the log.
+        self.perception_reports: list[PerceptionReport] = []
         self.planner = planner
         self.max_grasp_retries = max_grasp_retries
         self.allow_replan = allow_replan
@@ -148,6 +160,24 @@ class Executor:
             attempt=attempt,
         )
 
+    def observe(self) -> tuple[str, dict[str, str]]:
+        """Query perception and build the planner's view of the world.
+
+        Called before the first plan and again before any re-plan, so a re-plan
+        is made from what the robot can currently see -- which, under vision,
+        may differ from what it saw at the start.
+        """
+        report = self.perception.observe(self.robot, held=self.skills.held)
+        self.perception_reports.append(report)
+        self.skills.pose_source = self.perception.pose_source(self.robot, report)
+        text = full_observation(
+            self.robot,
+            held=self.skills.held,
+            poses=self.skills.pose_source,
+            missing=report.missed,
+        )
+        return transform_observation(text, self.robot.info, self.ablation)
+
     def run(self, plan: Plan, *, observation: str = "", command: str = "") -> list[StepRecord]:
         """Execute ``plan``, verifying each step. Stops at the first hard failure."""
         records: list[StepRecord] = []
@@ -174,9 +204,14 @@ class Executor:
                 f"reason '{record.reason}'. {holding}"
                 "Plan again from the scene as it is now."
             )
+            replan_obs, replan_aliases = self.observe()
             new_plan, attempts = self.planner.plan(
-                command, full_observation(self.robot, held=self.skills.held), self.robot.info,
+                command,
+                replan_obs,
+                self.robot.info,
                 note=note,
+                aliases=replan_aliases or None,
+                strict=not self.ablation.no_validator,
             )
             self.replan_attempts = attempts
             self.replanned = True
@@ -283,6 +318,8 @@ def run_command(
     camera: str = "front",
     allow_replan: bool = True,
     max_grasp_retries: int = 2,
+    perception: PerceptionBackend | None = None,
+    ablation: Ablation | None = None,
 ) -> EpisodeResult:
     """Plan and execute one natural-language command. Builds its own scene."""
     cfg = cfg or SceneConfig(seed=seed)
@@ -294,6 +331,19 @@ def run_command(
     robot.hooks = make_hooks(robot.model, robot.data, viewer=viewer, video=video, camera=camera)
     skills = Skills(robot)
     planner = planner or Planner()
+    perception = perception or OraclePerception()
+    ablation = ablation or Ablation()
+    if ablation.no_replan:
+        allow_replan = False
+    executor = Executor(
+        robot,
+        skills,
+        planner=planner,
+        perception=perception,
+        ablation=ablation,
+        allow_replan=allow_replan,
+        max_grasp_retries=max_grasp_retries,
+    )
 
     result = EpisodeResult(command=command, seed=cfg.seed, outcome="failure")
     try:
@@ -301,10 +351,16 @@ def run_command(
             if isinstance(hook, VideoHook):
                 hook.capture(robot.model, robot.data)
 
-        observation = full_observation(robot)
+        observation, aliases = executor.observe()
         result.scene_before = observation
 
-        plan, attempts = planner.plan(command, observation, robot.info)
+        plan, attempts = planner.plan(
+            command,
+            observation,
+            robot.info,
+            aliases=aliases or None,
+            strict=not ablation.no_validator,
+        )
         result.plan_attempts = [vars(a) for a in attempts]
         result.model = attempts[-1].model if attempts else ""
         result.tokens = _sum_tokens(attempts)
@@ -323,13 +379,6 @@ def run_command(
             result.plan = plan.model_dump()
         else:
             result.plan = plan.model_dump()
-            executor = Executor(
-                robot,
-                skills,
-                planner=planner,
-                allow_replan=allow_replan,
-                max_grasp_retries=max_grasp_retries,
-            )
             result.steps = executor.run(plan, observation=observation, command=command)
             result.replanned = getattr(executor, "replanned", False)
             result.robot_moved = bool(result.steps)
@@ -345,6 +394,8 @@ def run_command(
         if not result.final_state:
             result.final_state = Executor(robot, skills).final_state()
         result.scene_after = full_observation(robot, held=skills.held)
+        result.perception = [r.as_dict() for r in executor.perception_reports]
+        result.ablation = ablation.as_dict()
         result.sim_time_s = round(float(robot.data.time), 3)
         result.video = str(video) if video else ""
         result.report = build_report(result)

@@ -27,7 +27,13 @@ from lang2act.scene import SceneConfig, sample_layout
 def test_the_test_set_loads_and_is_the_documented_shape():
     cases = load_cases(DEFAULT_COMMANDS)
     assert len(cases) == 30
-    counts = {c: sum(1 for x in cases if x.category == c) for c in CATEGORIES}
+    # v2 added categories that the frozen v1 file deliberately does not use, so
+    # only the categories actually present are compared.
+    counts = {
+        c: sum(1 for x in cases if x.category == c)
+        for c in CATEGORIES
+        if any(x.category == c for x in cases)
+    }
     assert counts == {
         "simple": 8,
         "paraphrase": 6,
@@ -94,18 +100,18 @@ def _episode(seed: int, outcome: str, state: dict, **kwargs) -> EpisodeResult:
 def test_in_region_goal():
     case = EvalCase("t", "x", "simple", 1, {"type": "in_region", "object": "red_cube", "region": "bowl"})
     state = _state(1, red_cube={"pos": [0.5, 0.3, 0.03], "in_bowl": True})
-    ok, _ = check_goal(case, 1, _episode(1, "success", state))
+    ok, _, _ = check_goal(case, 1, _episode(1, "success", state))
     assert ok
 
     state = _state(1)
-    ok, detail = check_goal(case, 1, _episode(1, "success", state))
+    ok, detail, _ = check_goal(case, 1, _episode(1, "success", state))
     assert not ok and "in_bowl=False" in detail
 
 
 def test_in_region_goal_requires_a_successful_episode():
     case = EvalCase("t", "x", "simple", 1, {"type": "in_region", "object": "red_cube", "region": "bowl"})
     state = _state(1, red_cube={"pos": [0.5, 0.3, 0.03], "in_bowl": True})
-    ok, detail = check_goal(case, 1, _episode(1, "failure", state))
+    ok, detail, _ = check_goal(case, 1, _episode(1, "failure", state))
     assert not ok and "outcome was failure" in detail
 
 
@@ -120,12 +126,12 @@ def test_all_in_region_goal():
             if n.endswith("_cube")
         },
     }
-    ok, _ = check_goal(case, 2, _episode(2, "success", full))
+    ok, _, _ = check_goal(case, 2, _episode(2, "success", full))
     assert ok
 
     partial = {"held": None, "objects": dict(full["objects"])}
     partial["objects"]["blue_cube"] = {"pos": [0.4, 0.0, 0.02], "in_bowl": False}
-    ok, detail = check_goal(case, 2, _episode(2, "success", partial))
+    ok, detail, _ = check_goal(case, 2, _episode(2, "success", partial))
     assert not ok and "blue_cube" in detail
 
 
@@ -152,32 +158,32 @@ def test_relative_goal_checks_the_sign_and_the_margin(relation, offset, expected
             "blue_cube": {"pos": [0.45 + offset[0], 0.0 + offset[1], 0.02], "in_bowl": False},
         },
     }
-    ok, _ = check_goal(case, 3, _episode(3, "success", state))
+    ok, _, _ = check_goal(case, 3, _episode(3, "success", state))
     assert ok is expected
 
 
 def test_clarify_goal_requires_a_question_and_a_still_scene():
     case = EvalCase("t", "x", "ambiguous", 5, {"type": "clarify"})
-    ok, _ = check_goal(case, 5, _episode(5, "clarify", _state(5), question="which cube?"))
+    ok, _, _ = check_goal(case, 5, _episode(5, "clarify", _state(5), question="which cube?"))
     assert ok
 
-    ok, detail = check_goal(case, 5, _episode(5, "success", _state(5)))
+    ok, detail, _ = check_goal(case, 5, _episode(5, "success", _state(5)))
     assert not ok and "expected a clarifying question" in detail
 
     moved = _state(5, red_cube={"pos": [0.5, 0.35, 0.03], "in_bowl": True})
-    ok, detail = check_goal(case, 5, _episode(5, "clarify", moved, question="which?"))
+    ok, detail, _ = check_goal(case, 5, _episode(5, "clarify", moved, question="which?"))
     assert not ok and "scene changed" in detail
 
 
 def test_refuse_goal_requires_a_refusal_and_a_still_scene():
     case = EvalCase("t", "x", "infeasible", 6, {"type": "refuse"})
-    ok, _ = check_goal(
+    ok, _, _ = check_goal(
         case, 6, _episode(6, "infeasible", _state(6), failure_reason="no purple cube")
     )
     assert ok
 
     moved = _state(6, red_cube={"pos": [0.5, 0.35, 0.03], "in_bowl": True})
-    ok, detail = check_goal(case, 6, _episode(6, "infeasible", moved))
+    ok, detail, _ = check_goal(case, 6, _episode(6, "infeasible", moved))
     assert not ok and "scene changed" in detail
 
 
@@ -204,26 +210,52 @@ def test_layer_attribution():
 
 
 def test_markdown_report_contains_the_headline_number():
+    from lang2act.stats import wilson
+
+    ci = wilson(81, 90)
     summary = {
         "run_id": "test",
         "backend": "mock",
         "model": "mock-rules-v1",
+        "condition": "mock / oracle",
         "commands": 30,
         "seeds_per_command": 3,
+        "trials_per_cell": 1,
         "episodes": 90,
         "passed": 81,
         "success_rate": 0.9,
+        "success_ci": ci.as_dict(),
+        "success_ci_text": ci.pct(),
+        "mean_progress": 0.9,
         "plan_validity_rate": 1.0,
         "grasp_retries": 4,
         "retries_recovered": 3,
         "mean_wall_time_s": 1.1,
-        "by_category": {"simple": {"n": 24, "pass": 24, "rate": 1.0}},
+        "mean_plan_latency_s": 0.0,
+        "by_category": {
+            "simple": {
+                "n": 24, "pass": 24, "rate": 1.0,
+                "ci_text": wilson(24, 24).pct(), "mean_progress": 1.0,
+            }
+        },
         "failures_by_layer": {"controller": 9},
         "failures_by_reason": {"grasp_slip": 9},
     }
     md = render_markdown(summary, [])
-    assert "81/90 (90.0%)" in md
+    assert "81/90" in md
     assert "| controller | 9 |" in md
+    # The headline number must carry its interval, not just a point estimate.
+    assert "[" in summary["success_ci_text"] and "95%" in md
+
+
+def test_success_rates_are_reported_with_an_interval():
+    """A rate of 100% from 30 samples is not certainty, and must not read as it."""
+    from lang2act.stats import wilson
+
+    ci = wilson(30, 30)
+    assert ci.point == 1.0
+    assert ci.low < 0.9  # Wilson, not the degenerate normal interval
+    assert ci.high == pytest.approx(1.0)
 
 
 def test_degenerate_relational_goals_are_rejected():

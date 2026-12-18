@@ -39,6 +39,11 @@ RelationName = Literal["left_of", "right_of", "behind", "in_front_of"]
 MAX_STEPS = 24
 DEFAULT_MODEL = "claude-opus-5-5"
 
+#: Reasoning models (deepseek-r1 and kin) wrap chain-of-thought in <think>...
+#: </think>. It routinely contains braces, which would otherwise be parsed as
+#: the answer, so it is removed before any JSON extraction.
+THINK_RE = re.compile(r"<think>.*?</think>", re.S | re.I)
+
 
 # --------------------------------------------------------------------------- #
 # Plan schema
@@ -109,7 +114,11 @@ def extract_json(text: str) -> dict[str, Any]:
     Models wrap JSON in prose or fences even when told not to; this is the one
     piece of leniency in the pipeline, and it is purely syntactic.
     """
-    text = text.strip()
+    text = THINK_RE.sub("", text).strip()
+    # A reasoning model that hits its token cap emits an unterminated <think>;
+    # everything before a lone closing tag is reasoning, not answer.
+    if "</think>" in text:
+        text = text.rsplit("</think>", 1)[1].strip()
     fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
     if fence:
         text = fence.group(1).strip()
@@ -140,7 +149,9 @@ def extract_json(text: str) -> dict[str, Any]:
     raise PlanError("unterminated JSON object in the response")
 
 
-def validate_plan(payload: str | dict[str, Any], info: SceneInfo) -> Plan:
+def validate_plan(
+    payload: str | dict[str, Any], info: SceneInfo, *, strict: bool = True
+) -> Plan:
     """Schema-check a plan and bind every name to this scene.
 
     Beyond the pydantic schema this enforces:
@@ -159,6 +170,12 @@ def validate_plan(payload: str | dict[str, Any], info: SceneInfo) -> Plan:
 
     names = set(info.names)
     graspable = {n for n, o in info.objects.items() if o.graspable}
+    if not strict:
+        # The ``no_validator`` ablation: keep the schema, drop the scene binding,
+        # so a hallucinated object reaches the executor and fails there instead.
+        # This is what measures how often the enum check is what saves the run.
+        names = names | _any_name(plan)
+        graspable = graspable | _any_name(plan)
 
     if plan.status == "clarify":
         if not (plan.question or "").strip():
@@ -215,6 +232,16 @@ def validate_plan(payload: str | dict[str, Any], info: SceneInfo) -> Plan:
                 raise PlanError(f"{where} takes no 'target'")
 
     return plan
+
+
+def _any_name(plan: "Plan") -> set[str]:
+    """Every object name the plan mentions -- used to disable the enum check."""
+    out: set[str] = set()
+    for step in plan.steps:
+        for v in (step.target, step.reference):
+            if v:
+                out.add(v)
+    return out
 
 
 def _short_validation_error(exc: ValidationError) -> str:
@@ -328,7 +355,14 @@ def system_prompt() -> str:
     return SYSTEM_PROMPT.format(skills=SKILL_REFERENCE)
 
 
-def user_prompt(command: str, observation: str, info: SceneInfo, *, note: str = "") -> str:
+def user_prompt(
+    command: str,
+    observation: str,
+    info: SceneInfo,
+    *,
+    note: str = "",
+    names: list[str] | None = None,
+) -> str:
     examples = "\n\n".join(
         f"Command: {cmd}\n{json.dumps(out)}" for cmd, out in FEW_SHOT
     )
@@ -336,7 +370,7 @@ def user_prompt(command: str, observation: str, info: SceneInfo, *, note: str = 
         "Scene:",
         observation,
         "",
-        f"Object names you may use: {', '.join(info.names)}",
+        f"Object names you may use: {', '.join(names or info.names)}",
         "",
         "Examples (from other scenes, for format only):",
         examples,
@@ -457,6 +491,13 @@ class OllamaBackend(LLMBackend):
     def __init__(self, model: str = "llama3.1", *, host: str | None = None):
         self.model = model
         self.host = (host or os.environ.get("OLLAMA_HOST", "http://localhost:11434")).rstrip("/")
+        # A 7B model quantised to Q4 on four CPU cores runs at well under one
+        # token per second. The defaults below are sized for that, not for a
+        # GPU: an uncapped num_predict on a reasoning model will not return.
+        self.timeout = float(os.environ.get("LANG2ACT_OLLAMA_TIMEOUT", "1800"))
+        self.num_predict = int(os.environ.get("LANG2ACT_OLLAMA_NUM_PREDICT", "384"))
+        self.num_ctx = int(os.environ.get("LANG2ACT_OLLAMA_NUM_CTX", "4096"))
+        self.num_thread = int(os.environ.get("LANG2ACT_OLLAMA_THREADS", "0")) or None
 
     def complete(self, system: str, user: str) -> LLMResponse:
         import urllib.request
@@ -466,7 +507,16 @@ class OllamaBackend(LLMBackend):
                 "model": self.model,
                 "stream": False,
                 "format": "json",
-                "options": {"temperature": 0.0},
+                "options": {
+                    k: v
+                    for k, v in {
+                        "temperature": 0.0,
+                        "num_predict": self.num_predict,
+                        "num_ctx": self.num_ctx,
+                        "num_thread": self.num_thread,
+                    }.items()
+                    if v is not None
+                },
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -477,7 +527,7 @@ class OllamaBackend(LLMBackend):
             f"{self.host}/api/chat", data=body, headers={"Content-Type": "application/json"}
         )
         t0 = time.perf_counter()
-        with urllib.request.urlopen(req, timeout=180) as resp:
+        with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             payload = json.loads(resp.read())
         return LLMResponse(
             text=payload["message"]["content"],
@@ -705,12 +755,22 @@ class CachedBackend(LLMBackend):
         if path.exists():
             payload = json.loads(path.read_text())
             return LLMResponse(
-                text=payload["text"], model=payload["model"], usage=payload.get("usage", {}),
+                text=payload["text"],
+                model=payload["model"],
+                usage=payload.get("usage", {}),
+                latency_s=payload.get("latency_s", 0.0),
                 cached=True,
             )
         response = self.inner.complete(system, user)
         path.write_text(
-            json.dumps({"text": response.text, "model": response.model, "usage": response.usage})
+            json.dumps(
+                {
+                    "text": response.text,
+                    "model": response.model,
+                    "usage": response.usage,
+                    "latency_s": round(response.latency_s, 3),
+                }
+            )
         )
         return response
 
@@ -739,8 +799,14 @@ def make_backend(spec: str | None = None, *, info: SceneInfo | None = None) -> L
             f"unknown LLM provider {provider!r}; use mock, anthropic, openai or ollama"
         )
 
-    if os.environ.get("LANG2ACT_LLM_CACHE") and not isinstance(backend, MockBackend):
-        backend = CachedBackend(backend)
+    flag = os.environ.get("LANG2ACT_LLM_CACHE")
+    # Local CPU inference costs minutes per call, so caching is the default
+    # there; a hosted model is cached only when asked. "0" always opts out.
+    want_cache = (flag not in ("0", "false", "no")) and (
+        bool(flag) or provider == "ollama"
+    )
+    if want_cache and not isinstance(backend, MockBackend):
+        backend = CachedBackend(backend, cache_dir=os.environ.get("LANG2ACT_CACHE_DIR", "llm_cache"))
     return backend
 
 
@@ -768,20 +834,45 @@ class Planner:
         self.max_repairs = max_repairs
 
     def plan(
-        self, command: str, observation: str, info: SceneInfo, *, note: str = ""
+        self,
+        command: str,
+        observation: str,
+        info: SceneInfo,
+        *,
+        note: str = "",
+        aliases: dict[str, str] | None = None,
+        strict: bool = True,
+        max_repairs: int | None = None,
     ) -> tuple[Plan | None, list[PlanAttempt]]:
-        """Return ``(plan, attempts)``. ``plan`` is None if nothing validated."""
+        """Return ``(plan, attempts)``. ``plan`` is None if nothing validated.
+
+        ``aliases`` maps planner-visible object names back to real ones (the
+        ``shuffled_names`` ablation); ``strict=False`` drops the scene-binding
+        check (the ``no_validator`` ablation), which also disables the repair
+        round-trip, since a repair prompt *is* the validator doing its job.
+        """
+        from .ablate import deadlias_payload
+
         if isinstance(self.backend, MockBackend):
             self.backend.bind(info)
+
+        names = list(aliases.keys()) if aliases else None
+        rounds = self.max_repairs if max_repairs is None else max_repairs
+        if not strict:
+            rounds = 0
 
         system = system_prompt()
         attempts: list[PlanAttempt] = []
         extra = note
 
-        for _ in range(self.max_repairs + 1):
-            response = self.backend.complete(system, user_prompt(command, observation, info, note=extra))
+        for _ in range(rounds + 1):
+            response = self.backend.complete(
+                system, user_prompt(command, observation, info, note=extra, names=names)
+            )
             try:
-                plan = validate_plan(response.text, info)
+                payload = extract_json(response.text)
+                payload = deadlias_payload(payload, aliases or {})
+                plan = validate_plan(payload, info, strict=strict)
             except PlanError as exc:
                 attempts.append(
                     PlanAttempt(response.text, str(exc), response.model, response.latency_s, response.usage)
