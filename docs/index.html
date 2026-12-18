@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lang2Act — attributing failure in language-conditioned manipulation</title>
+<title>Lang2Act: attributing failure in language-conditioned manipulation</title>
 <meta name="description" content="A simulated Franka Panda tabletop benchmark where speech, perception, planning and control are independently instrumented, so a failure can be localised to a layer.">
 <style>
   :root{
@@ -64,7 +64,7 @@
 
 <header><div class="wrap">
   <h1>Lang2Act</h1>
-  <p class="tag">A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and&nbsp;— the point —&nbsp;tells you <em>which layer</em> got it wrong when it doesn't.</p>
+  <p class="tag">A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and, crucially, tells you <em>which layer</em> got it wrong when it doesn't.</p>
   <div class="rule">The LLM decides <strong>what</strong>, deterministic code decides <strong>how</strong>, the simulator decides <strong>whether it worked</strong>, and the harness decides <strong>who is to blame</strong>.</div>
   <nav class="links">
     <a class="primary" href="https://github.com/">Code on GitHub</a>
@@ -77,7 +77,7 @@
   <h2>The problem</h2>
   <p class="sub">A single success rate cannot say what broke.</p>
   <p>A robot that fails to put the red cube in the bowl has failed in one of at least four ways. It may have <strong>misheard</strong> the command; it may not have <strong>seen</strong> the cube; it may have <strong>planned</strong> to put it in front of the bowl rather than in it; or it may have planned correctly and <strong>dropped</strong> it. These call for completely different fixes, and a success rate of 0.78 distinguishes none of them.</p>
-  <p>This matters now. Leading models cluster above 98% on LIBERO, exhausting its ability to separate systems, and when VLA-Arena deleted the instruction entirely, LIBERO performance fell by only ~28% — the policies were leaning on layout priors, not on the command. A benchmark that scores well <em>without</em> the instruction is not measuring instruction-following.</p>
+  <p>This matters now. Leading models cluster above 98% on LIBERO, exhausting its ability to separate systems, and when VLA-Arena deleted the instruction entirely, LIBERO performance fell by only ~28%, because the policies were leaning on layout priors, not on the command. A benchmark that scores well <em>without</em> the instruction is not measuring instruction-following.</p>
   <p>Lang2Act takes the opposite stance: rather than adding capability and reporting one number, it adds <strong>instrumentation</strong> and reports where the number came from. Every layer boundary is a place the harness can cut, and every cut is an experiment.</p>
 </div></section>
 
@@ -105,7 +105,7 @@
 
 <section><div class="wrap">
   <h2>Demo</h2>
-  <p class="sub">Seven clips. The captions are the content — an arm moving says nothing about whether anything was understood.</p>
+  <p class="sub">Seven clips. The captions are the content: an arm moving says nothing about whether anything was understood.</p>
   <figure>
     <img src="demo-contact-sheet.png" alt="Eight frames: pick-and-place, relational placement, multi-object tidying, a clarifying question, a refusal, a spoken command recovered from transcription errors, a camera-driven run, and the detector's bounding boxes overlaid on the camera image.">
     <figcaption>The <span class="warn">clarify</span> and <span class="warn">refuse</span> panels are the ones worth reading: nothing moves, which is the correct behaviour and is invisible without the caption. Bottom right shows the detector's own estimates overlaid on the camera image.</figcaption>
@@ -120,12 +120,12 @@
    ├─ ASR            controlled error channel, or real audio      voice.py
    ├─ PERCEPTION     oracle │ camera → believed object poses      perception.py
    ├─ DESCRIBER      believed state → text                        describe.py
-   ├─ PLANNER        the LLM — allowed to be wrong                planner.py
+   ├─ PLANNER        the LLM, allowed to be wrong                planner.py
    ├─ VALIDATOR      schema, per-scene object enum, limits        planner.py
    ├─ EXECUTOR       verifies every step, retries, re-plans once  executor.py
    ├─ SKILLS         5 skills, each proves its own postcondition  skills.py
    └─ ROBOT/SCENE    MuJoCo + mink IK                             robot.py</code></pre>
-  <div class="note"><strong>The believed pose is what the arm reaches for.</strong> Commanded positions are routed through perception, so a 2&nbsp;cm pose error makes the fingers close on an edge and the grasp postcondition fails <em>for real</em>. Postconditions and goal checks keep reading ground truth, because the simulator — not the camera — decides whether it worked. Without that split, perception error could only ever corrupt the prompt.</div>
+  <div class="note"><strong>The believed pose is what the arm reaches for.</strong> Commanded positions are routed through perception, so a 2&nbsp;cm pose error makes the fingers close on an edge and the grasp postcondition fails <em>for real</em>. Postconditions and goal checks keep reading ground truth, because the simulator, not the camera, decides whether it worked. Without that split, perception error could only ever corrupt the prompt.</div>
 </div></section>
 
 <section><div class="wrap">
@@ -138,16 +138,16 @@
     <tr><td>Mean TCP error (100 targets)</td><td class="num">0.42–0.66 mm</td><td class="dim">&lt; 5 mm</td></tr>
     <tr><td>Max TCP error</td><td class="num">1.27 mm</td><td class="dim">&lt; 5 mm</td></tr>
     <tr><td>Perception pose error (18 estimates)</td><td class="num">5.44 ± 0.30 mm</td><td class="dim">&lt; grasp tolerance</td></tr>
-    <tr><td>Missed / hallucinated, clean condition</td><td class="num">0 / 0</td><td class="dim">—</td></tr>
+    <tr><td>Missed / hallucinated, clean condition</td><td class="num">0 / 0</td><td class="dim">n/a</td></tr>
   </table>
 
-  <h3>v1 has saturated — which is why there is a v2</h3>
+  <h3>v1 has saturated, which is why there is a v2</h3>
   <table>
     <tr><th>Command set</th><th>Episodes</th><th>Success (95% CI), robot-stack control</th></tr>
-    <tr><td>v1 — 30 commands × 3 seeds</td><td class="num">90</td><td class="num good">100.0% [95.9, 100.0]</td></tr>
-    <tr><td>v2 — 146 commands × 1 seed</td><td class="num">146</td><td class="num bad">30.8% [23.9, 38.7]</td></tr>
+    <tr><td>v1, 30 commands × 3 seeds</td><td class="num">90</td><td class="num good">100.0% [95.9, 100.0]</td></tr>
+    <tr><td>v2, 146 commands × 1 seed</td><td class="num">146</td><td class="num bad">30.8% [23.9, 38.7]</td></tr>
   </table>
-  <p>v2 adds <strong>long-horizon</strong> (scored by sub-tasks completed in sequence), <strong>negation</strong>, <strong>counting</strong>, <strong>ordering</strong>, and <strong>underspecified</strong> — the mirror of <em>ambiguous</em>, where only one referent exists, so asking is over-caution rather than safety. No v1 category can detect over-refusal.</p>
+  <p>v2 adds <strong>long-horizon</strong> (scored by sub-tasks completed in sequence), <strong>negation</strong>, <strong>counting</strong>, <strong>ordering</strong>, and <strong>underspecified</strong>: the mirror of <em>ambiguous</em>, where only one referent exists, so asking is over-caution rather than safety. No v1 category can detect over-refusal.</p>
 
   <h3>Perception does not degrade gracefully</h3>
   <table>
@@ -156,7 +156,7 @@
     <tr><td class="num">0.40</td><td class="num">3/3</td><td class="num">5.1 mm</td><td class="num">0</td></tr>
     <tr><td class="num">0.25</td><td class="num">3/3</td><td class="num">5.7 mm</td><td class="num">0</td></tr>
     <tr><td class="num warn">0.15</td><td class="num">3/3</td><td class="num bad">209.3 mm</td><td class="num bad">5</td></tr>
-    <tr><td class="num">0.05</td><td class="num">0/3</td><td class="num dim">—</td><td class="num">0</td></tr>
+    <tr><td class="num">0.05</td><td class="num">0/3</td><td class="num dim">n/a</td><td class="num">0</td></tr>
   </table>
   <p>At 0.15 the detector reports the right <em>number</em> of objects with confident, wildly wrong poses, plus five spurious extras. It <strong>hallucinates before it fails silently</strong>. A monitor watching detection counts would see nothing wrong at exactly the point the system became dangerous.</p>
 
@@ -172,7 +172,7 @@ goal:     green_cube in_bowl = False        →  layer: <span class="bad">planne
 <pre><code>reference:  "put the red cube in the bowl"
 heard:      "put the bread cub in the boll"   (WER 0.43)  → clarify, failed
 corrected:  "put the red cube in the bowl"                → <span class="good">success</span></code></pre>
-  <p>Vocabulary-constrained decoding snaps transcript tokens to the scene's own object enum — which the planner already builds per scene, so it is free. It refuses ambiguous and short-token matches: inventing the wrong referent is worse than failing to resolve one.</p>
+  <p>Vocabulary-constrained decoding snaps transcript tokens to the scene's own object enum, which the planner already builds per scene, so it is free. It refuses ambiguous and short-token matches: inventing the wrong referent is worse than failing to resolve one.</p>
 </div></section>
 
 <section><div class="wrap">
@@ -180,7 +180,7 @@ corrected:  "put the red cube in the bowl"                → <span class="good"
   <p class="sub">Each would have produced a confident, wrong published number. Each was caught by a check, not by inspection.</p>
   <ul>
     <li><strong>A frozen perception snapshot.</strong> Multi-object placement collapsed from 100% to 0%: after the first cube was placed, the second computed its free slot from stale positions. A snapshot is wrong even for an oracle.</li>
-    <li><strong>A lighting axis that did nothing.</strong> The scene is lit by MuJoCo's default headlight as well as by light objects, and only the light objects were dimmed — every "dark" condition was fully lit. The sweep would have reported that illumination does not affect detection.</li>
+    <li><strong>A lighting axis that did nothing.</strong> The scene is lit by MuJoCo's default headlight as well as by light objects, and only the light objects were dimmed, so every "dark" condition was fully lit. The sweep would have reported that illumination does not affect detection.</li>
     <li><strong>An interval that violated its own invariant.</strong> <code>wilson()</code> returned an upper bound below the point estimate at k&nbsp;=&nbsp;n.</li>
   </ul>
   <p>The lesson is unflattering and worth stating: each made the system look <em>better</em> than it was, and none would have been visible in a summary table.</p>
@@ -203,16 +203,16 @@ lang2act eval --compare-perception # C2: what a camera costs</code></pre>
   <h2>Honest limits</h2>
   <ul>
     <li><strong>Simulation only.</strong> No hardware, no ROS, no sim-to-real. The contribution is instrumentation and evaluation, which does not need hardware to be valid; no policy-learning or transfer claim is made, which would.</li>
-    <li><strong>The default detector is calibrated to known object colours</strong> — chosen for being free to run and measurably fragile, not for being open-vocabulary recognition.</li>
+    <li><strong>The default detector is calibrated to known object colours</strong>, chosen for being free to run and measurably fragile, not for being open-vocabulary recognition.</li>
     <li><strong>Perception is not closed-loop.</strong> Poses refresh between skills, not during trajectories.</li>
     <li><strong>The spoken set is synthetic by default.</strong> The controlled channel is the instrument; real audio validates one point and is hardware-dependent.</li>
-    <li><strong>The planner is a 7B local model</strong> — what four CPU cores can afford. Conclusions are about the method of measurement; a frontier model would move every level while leaving the instrument intact.</li>
+    <li><strong>The planner is a 7B local model</strong>, which is what four CPU cores can afford. Conclusions are about the method of measurement; a frontier model would move every level while leaving the instrument intact.</li>
     <li><strong>Small samples.</strong> Per-category cells hold 10–18 episodes, and the intervals say so.</li>
   </ul>
 </div></section>
 
 <footer><div class="wrap">
-  <p>Lang2Act — Daniel Toba. Apache 2.0. The Franka Panda model is from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a> under its own licence.</p>
+  <p>Lang2Act, by Daniel Toba. Apache 2.0. The Franka Panda model is from <a href="https://github.com/google-deepmind/mujoco_menagerie">MuJoCo Menagerie</a> under its own licence.</p>
 </div></footer>
 
 </body>
