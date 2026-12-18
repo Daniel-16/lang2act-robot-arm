@@ -62,7 +62,7 @@ Five layers. Everything above a line can be wrong without breaking anything belo
                          |
    +---------------------v----------------------+
    |  ASR  (optional, and allowed to be wrong)  |   voice.py
-   |  audio or a controlled error channel       |
+   |  a microphone, or a controlled channel     |
    +---------------------+----------------------+
                          |  transcript
    +---------------------v----------------------+
@@ -142,7 +142,7 @@ git clone <your-repo-url> lang2act && cd lang2act
 git submodule update --init --depth 1 third_party/mujoco_menagerie
 
 make install          # venv + the package + dev tools
-make test             # 187 tests, no GL and no network required
+make test             # 199 tests, ~17 s, no GL and no network required
 ```
 
 Or without touching the host at all:
@@ -155,7 +155,7 @@ Optional extras, none needed to run the evaluation:
 
 ```bash
 pip install -e ".[video]"      # MP4 writing (a 68 MB wheel; GIFs need nothing)
-pip install -e ".[voice]"      # faster-whisper, for real audio
+pip install -e ".[voice]"      # vosk + faster-whisper, for spoken commands
 pip install -e ".[vision]"     # an open-vocabulary detector (large weights)
 pip install -e ".[anthropic]"  # the Claude SDK
 ```
@@ -169,6 +169,9 @@ pip install -e ".[anthropic]"  # the Claude SDK
 ```bash
 # Look at a scene, and read exactly what the planner would be told about it
 lang2act view --seed 3 --viewer
+
+# Speak a command instead of typing it
+lang2act listen --viewer
 
 # One command, planned and executed
 lang2act run "put the red cube in the bowl" --viewer
@@ -452,7 +455,7 @@ lang2act/
 │   ├── describe.py     # believed state -> text for the planner
 │   ├── planner.py      # prompt, plan schema, validation, LLM backends
 │   ├── ablate.py       # the six information-channel ablations
-│   ├── voice.py        # WER, the controlled error channel, vocabulary correction
+│   ├── voice.py        # WER, the error channel, live speech, vocabulary correction
 │   ├── baselines.py    # SayCan-style, Code-as-Policies-style, open-loop
 │   ├── executor.py     # runs a plan, verifies, retries, re-plans, reports
 │   ├── eval.py         # frozen sets, goal checks, sweeps, logs, tables
@@ -462,7 +465,7 @@ lang2act/
 ├── eval/commands.yaml      # v1, frozen
 ├── eval/commands_v2.yaml   # v2, frozen
 ├── scripts/                # run_studies.sh, make_demo.py, the phase gates
-├── tests/                  # 187 tests, ~2 minutes
+├── tests/                  # 199 tests, ~17 s
 └── docs/ROADMAP.md, docs/WRITEUP.md
 ```
 

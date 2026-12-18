@@ -4,6 +4,7 @@
     lang2act ik-test                   measure TCP error on random reachable points
     lang2act pick                      the hard-coded skill sequence (no LLM)
     lang2act run "put the red ..."     plan and execute one command
+    lang2act listen                    speak a command instead of typing it
     lang2act eval                      the frozen command sets and every study
 
 Every subcommand takes ``--seed``; ``view``, ``pick`` and ``run`` also take
