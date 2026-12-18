@@ -193,6 +193,18 @@ def cmd_listen(args: argparse.Namespace) -> int:
     )
     planner = Planner(make_backend(args.llm))
     perception = make_perception(args.perception)
+
+    # Which brain is listening is the single most important thing to know here,
+    # and it is invisible otherwise: `mock` answers instantly and looks like
+    # understanding right up to the first sentence it was not written for.
+    label = planner.backend.model or planner.backend.name
+    print(f"  planner: {label}")
+    if "mock" in label or "rules" in label:
+        print("  NOTE: this is the rule-based stand-in, not a language model. It")
+        print("        matches fixed patterns, so unusual phrasings will fail.")
+        print("        For real understanding: --llm ollama:deepseek-r1:latest")
+        print("        (expect minutes per command on CPU).")
+
     seed, status = args.seed, 0
     try:
         while True:
