@@ -2,7 +2,7 @@
 
 **A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and — the point — tells you *which layer* got it wrong when it doesn't.**
 
-![Demo reel](./results/demo-reel.gif)
+![Demo reel](./docs/demo-reel.gif)
 
 ```
 $ lang2act run "put the red cube in the bowl" --viewer
