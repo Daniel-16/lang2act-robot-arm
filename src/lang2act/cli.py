@@ -174,23 +174,41 @@ def cmd_pick(args: argparse.Namespace) -> int:
 def cmd_listen(args: argparse.Namespace) -> int:
     """Record a spoken command, transcribe it, then plan and execute it."""
     from .perception import make_perception
-    from .voice import MicrophoneASR, have_recorder
+    from .voice import MicrophoneASR, VoskASR, have_recorder, vosk_model_dir
 
     if have_recorder() is None:
         print("No recorder found. Install alsa-utils (arecord) or sox (rec).", file=sys.stderr)
         return 2
 
+    # Filled in once the engine is chosen: the two end an utterance
+    # differently, and a prompt that misdescribes that is worse than none.
+    how = {"text": "..."}
+
     def announce(stage: str) -> None:
         if stage == "listening":
-            how = f"for {args.seconds:g}s" if args.seconds else "-- press Enter when done"
-            print(f"\n  [*] Speak now {how}", flush=True)
+            print(f"\n  [*] Speak now {how['text']}", flush=True)
         else:
             print("  [*] Transcribing...", flush=True)
 
-    asr = MicrophoneASR(
-        args.model, seconds=args.seconds, device=args.device,
-        keep=args.keep, announce=announce,
-    )
+    engine = args.engine
+    if engine == "auto":
+        engine = "vosk" if vosk_model_dir(args.model) is not None else "whisper"
+
+    if engine == "vosk":
+        # Grammar-restricted decoding: the recogniser is handed this scene's
+        # words and cannot return anything else, which is why it beats an
+        # open-vocabulary model badly on four-word commands.
+        asr = VoskASR(args.model, device=args.device, announce=announce)
+        how["text"] = "-- I stop when you do"
+        print(f"  speech:  vosk ({asr.model_dir.name}), grammar-restricted")
+    else:
+        asr = MicrophoneASR(
+            args.model or "tiny.en", seconds=args.seconds, device=args.device,
+            keep=args.keep, announce=announce,
+        )
+        how["text"] = (f"for {args.seconds:g}s" if args.seconds
+                       else "-- press Enter when done")
+        print(f"  speech:  whisper ({asr.whisper.model_size}), open vocabulary")
     planner = Planner(make_backend(args.llm))
     perception = make_perception(args.perception)
 
@@ -367,7 +385,12 @@ def build_parser() -> argparse.ArgumentParser:
     sp = sub.add_parser("listen", help="speak a command into the microphone")
     common(sp)
     sp.add_argument("--llm", default=None, help="provider[:model] (default $LANG2ACT_LLM or mock)")
-    sp.add_argument("--model", default="tiny.en", help="Whisper size (tiny.en, base.en, small.en)")
+    sp.add_argument(
+        "--engine", default="auto", choices=("auto", "vosk", "whisper"),
+        help="auto picks vosk when a model is on the machine, else whisper",
+    )
+    sp.add_argument("--model", default=None,
+                    help="Whisper size (tiny.en, base.en) or a vosk-model-* directory")
     sp.add_argument(
         "--seconds", type=float, default=None,
         help="fixed recording length; omit to record until you press Enter",

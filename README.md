@@ -184,29 +184,51 @@ lang2act eval --commands eval/commands_v2.yaml --seeds 1  # v2, 146 commands
 ### Speaking to it
 
 ```bash
-pip install -e ".[voice]"          # faster-whisper; the tiny.en model is ~75 MB
-lang2act listen --viewer           # records until you press Enter
-lang2act listen --seconds 5        # or a fixed window
+pip install -e ".[voice]"          # vosk (default) and faster-whisper
+lang2act listen --viewer           # say anything; it stops when you do
 lang2act listen --loop             # keep giving commands, new layout each time
 ```
 
-Capture goes through `arecord` (or `parecord`, or sox's `rec`), so no Python
-audio package is needed. Transcription is Whisper, run locally on CPU; nothing
-is uploaded.
+Say the command. Nothing else is required: no expected text, no wake word.
 
 ```
-  [*] Speak now -- press Enter when done
+  speech:  vosk (vosk-model-small-en-us-0.15), grammar-restricted
+  planner: mock-rules-v1
+
+  [*] Speak now -- I stop when you do
   [*] Transcribing...
 
   Heard: "put the red cube in the bowl"
   Outcome: success.
 ```
 
-Two flags worth knowing. `--constrain-vocab` snaps the transcript to the
-scene's object enum, which is the mitigation studied in C1 and is what rescues
-a misheard object name. `--expect "the sentence you meant to say"` turns the
-reported WER into a **real measurement against real audio**, which is the one
-point on the C1 curve the synthetic channel cannot provide.
+**Recognition is grammar-restricted, and that is the whole trick.** Vosk is
+handed a closed grammar built from this scene's object names plus the command
+lexicon, so the decoder *cannot return a word that is not a legal command*. An
+open-vocabulary model asked to transcribe four words over a laptop fan will
+return the most plausible English sentence, which is how "put the red cube in
+the bowl" becomes "put the bread cub in the boll". The constraint costs
+nothing, because the scene already defines the vocabulary.
+
+This is the same idea as `--constrain-vocab`, moved from after the recogniser
+to inside it: correcting a transcript can only repair what survived decoding,
+whereas constraining the decoder stops the error being made at all.
+
+Capture goes through `arecord`, so no Python audio package is needed, and
+utterances are ended by silence rather than a fixed window. Everything runs
+locally on CPU; nothing is uploaded.
+
+| flag | effect |
+| --- | --- |
+| `--engine whisper` | open-vocabulary Whisper instead, for comparison |
+| `--model DIR` | a specific `vosk-model-*` directory, or a Whisper size |
+| `--expect "..."` | score the transcription against what you meant to say, giving a **real WER on real audio** |
+| `--constrain-vocab` | also apply the post-hoc correction |
+| `--llm ollama:...` | use a real language model instead of the rule-based stand-in |
+
+The Vosk model is found automatically: `LANG2ACT_VOSK_MODEL`, then `./models/`,
+`~/.cache/vosk/`, then any already on the machine. These models are large and
+shared between projects, so one that is already there is reused.
 
 > Live speech is a demonstration, not the instrument. It cannot be asked to sit
 > at a chosen word error rate, which is exactly why [`--voice-study`](#c1-how-far-does-a-transcription-error-travel)

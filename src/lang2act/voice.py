@@ -33,6 +33,7 @@ language stack and the scene, and it is the cheapest fix available.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -40,6 +41,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import time
 import wave
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -732,3 +734,297 @@ class MicrophoneASR(ASRChannel):
         reference = command or text
         return Transcript(reference, text, word_error_rate(reference, text),
                           source="microphone")
+
+
+# --------------------------------------------------------------------------- #
+# Vosk: grammar-restricted recognition
+# --------------------------------------------------------------------------- #
+#
+# Whisper is open-vocabulary: it will return the most plausible English
+# sentence it can, which for a four-word robot command spoken over a laptop fan
+# is often not the one that was said. Vosk takes a grammar -- a closed list of
+# words and phrases -- and builds a decoder that *cannot emit anything else*.
+# For a scene with three cubes and a bowl that constraint is nearly free
+# information, and it is the difference between "put the bread cub in the boll"
+# and the command actually being understood.
+#
+# This is the same idea as `constrain_to_vocabulary`, moved from after the
+# recogniser to inside it. Correcting a transcript can only repair what
+# survived decoding; constraining the decoder stops the error being made.
+
+#: Everything the planner can act on, beyond the scene's own object names.
+#: Kept as single words so the decoder can compose any sentence from them
+#: rather than only the phrasings someone thought to list.
+COMMAND_WORDS: tuple[str, ...] = (
+    # actions
+    "put", "place", "pick", "grab", "take", "move", "drop", "release", "lift",
+    "set", "stack", "push", "slide", "give", "bring", "tidy", "clear", "gather",
+    "collect", "fill", "transfer", "shift", "stow", "deposit", "relocate",
+    # objects and qualities
+    "cube", "cubes", "block", "blocks", "box", "bowl", "dish", "basin",
+    "container", "table", "red", "green", "blue", "yellow", "orange", "purple",
+    "one", "ones", "thing", "object", "it", "them",
+    # relations and places
+    "in", "into", "inside", "on", "onto", "to", "at", "of", "from", "out",
+    "off", "up", "down", "left", "right", "front", "behind", "near", "nearest",
+    "closest", "farthest", "furthest", "next", "beside", "above", "below",
+    "top", "middle", "centre", "center", "side", "corner", "away", "back",
+    # quantity, order, negation
+    "all", "both", "every", "everything", "each", "any", "some", "no", "not",
+    "except", "apart", "other", "another", "two", "three", "four", "first",
+    "second", "third", "last", "single", "pair", "couple", "then", "after",
+    "before", "and", "but", "also", "again",
+    # glue
+    "the", "a", "an", "please", "can", "you", "could", "would", "i", "want",
+    "need", "me", "my", "is", "are", "that", "this", "there", "here", "with",
+)
+
+#: Phrasings worth biasing the decoder toward. Single words already allow any
+#: combination; a full phrase makes the common ones more likely to win.
+COMMAND_TEMPLATES: tuple[str, ...] = (
+    "put the {colour} cube in the bowl",
+    "pick up the {colour} cube",
+    "put the {colour} cube on the table",
+    "put all the cubes in the bowl",
+    "put everything in the bowl",
+    "tidy up the table",
+)
+
+
+def vosk_model_dir(explicit: str | Path | None = None) -> Path | None:
+    """Locate a Vosk model directory, or return None.
+
+    Looks at the explicit argument, then ``LANG2ACT_VOSK_MODEL``, then a few
+    conventional places. Models are large and shared between projects, so one
+    already on the machine is used rather than downloaded again.
+    """
+    candidates: list[Path] = []
+    if explicit:
+        candidates.append(Path(explicit).expanduser())
+    env = os.environ.get("LANG2ACT_VOSK_MODEL")
+    if env:
+        candidates.append(Path(env).expanduser())
+    for root in (Path.cwd() / "models", Path.home() / ".cache" / "vosk",
+                 Path.home() / "Documents" / "ODIN" / "models"):
+        if root.is_dir():
+            candidates.extend(sorted(root.glob("vosk-model-*")))
+    for path in candidates:
+        if path.is_dir() and (path / "graph").is_dir():
+            return path
+    return None
+
+
+def command_grammar(info: SceneInfo | None = None, extra: Iterable[str] = ()) -> str:
+    """The JSON grammar handed to Vosk: scene words plus the command lexicon.
+
+    ``[unk]`` is included deliberately. Without it the decoder must map every
+    noise in the room onto some legal command; with it, speech that is not a
+    command can come back as unknown and be rejected instead of silently
+    becoming an action.
+    """
+    terms: set[str] = set(COMMAND_WORDS)
+    colours: list[str] = []
+    if info is not None:
+        for name in scene_vocabulary(info):
+            terms.update(re.findall(r"[a-z']+", name.lower().replace("_", " ")))
+        for obj in getattr(info, "objects", ()) or ():
+            colour = getattr(obj, "colour", None) or getattr(obj, "color", None)
+            if colour:
+                colours.append(str(colour).lower())
+    terms.update(w.lower() for e in extra for w in re.findall(r"[a-z']+", e))
+
+    phrases: list[str] = sorted(t for t in terms if t)
+    for template in COMMAND_TEMPLATES:
+        if "{colour}" in template:
+            phrases.extend(template.format(colour=c) for c in (colours or
+                           ["red", "green", "blue"]))
+        else:
+            phrases.append(template)
+    phrases.append("[unk]")
+    return json.dumps(phrases)
+
+
+class VoskASR(ASRChannel):
+    """Live speech through a grammar-restricted Vosk decoder.
+
+    Endpointing is energy based rather than left to the decoder: after the
+    prompt we wait for speech, then end the utterance once the microphone has
+    been quiet for ``silence_end_s``. That gives a short, predictable turnaround
+    instead of hanging until the recogniser decides someone has stopped talking.
+    """
+
+    name = "vosk"
+
+    def __init__(
+        self,
+        model_dir: str | Path | None = None,
+        *,
+        device: str | None = None,
+        sample_rate: int = 16000,
+        block_ms: int = 125,
+        energy_threshold: float = 500.0,
+        silence_end_s: float = 0.9,
+        no_speech_timeout_s: float = 8.0,
+        max_s: float = 10.0,
+        alternatives: int = 5,
+        announce: Callable[[str], None] | None = None,
+    ) -> None:
+        found = vosk_model_dir(model_dir)
+        if found is None:
+            raise RuntimeError(
+                "no Vosk model found. Set LANG2ACT_VOSK_MODEL to a "
+                "vosk-model-* directory, or put one in ./models/."
+            )
+        self.model_dir = found
+        self.device = device
+        self.sample_rate = sample_rate
+        self.block_frames = max(1, int(sample_rate * block_ms / 1000))
+        self.energy_threshold = energy_threshold
+        self.silence_end_s = silence_end_s
+        self.no_speech_timeout_s = no_speech_timeout_s
+        self.max_s = max_s
+        self.alternatives = alternatives
+        self.announce = announce
+        self._model = None
+
+    def _say(self, stage: str) -> None:
+        if self.announce is not None:
+            self.announce(stage)
+
+    def _load(self):
+        if self._model is None:
+            from vosk import Model, SetLogLevel
+
+            SetLogLevel(-1)  # the C layer logs model paths to stderr otherwise
+            self._model = Model(str(self.model_dir))
+        return self._model
+
+    def missing_words(self, phrases: Iterable[str]) -> list[str]:
+        """Words in ``phrases`` the model's lexicon does not contain.
+
+        A missing word is dropped from the grammar silently, which makes every
+        phrase containing it permanently unrecognisable, so this is worth
+        checking rather than discovering later.
+        """
+        from vosk import KaldiRecognizer
+
+        model = self._load()
+        missing, err_fd = [], sys.stderr.fileno()
+        sys.stderr.flush()
+        saved = os.dup(err_fd)
+        try:
+            from vosk import SetLogLevel
+
+            SetLogLevel(0)
+            words = {w for p in phrases if not p.startswith("[")
+                     for w in re.findall(r"[a-z']+", p.lower())}
+            for word in sorted(words):
+                with tempfile.TemporaryFile() as sink:
+                    os.dup2(sink.fileno(), err_fd)
+                    try:
+                        KaldiRecognizer(model, self.sample_rate,
+                                        json.dumps([word, "[unk]"]))
+                    finally:
+                        sys.stderr.flush()
+                        os.dup2(saved, err_fd)
+                    sink.seek(0)
+                    if b"missing in vocabulary" in sink.read():
+                        missing.append(word)
+        finally:
+            os.close(saved)
+            from vosk import SetLogLevel
+
+            SetLogLevel(-1)
+        return missing
+
+    def listen(self, info: SceneInfo | None = None) -> str:
+        """Record one utterance and return what was said."""
+        from vosk import KaldiRecognizer
+
+        model = self._load()
+        rec = KaldiRecognizer(model, self.sample_rate, command_grammar(info))
+        if self.alternatives > 1:
+            rec.SetMaxAlternatives(int(self.alternatives))
+
+        exe = have_recorder()
+        if exe != "arecord":
+            raise RuntimeError("live Vosk capture needs arecord (alsa-utils)")
+        cmd = ["arecord", "-q", "-f", "S16_LE", "-r", str(self.sample_rate),
+               "-c", "1", "-t", "raw"]
+        if self.device:
+            cmd += ["-D", self.device]
+
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self._say("listening")
+        started = time.monotonic()
+        speech_started: float | None = None
+        quiet_since: float | None = None
+        try:
+            while True:
+                block = proc.stdout.read(self.block_frames * 2)
+                if not block:
+                    break
+                now = time.monotonic()
+                level = _rms(block)
+                loud = level >= self.energy_threshold
+
+                if loud:
+                    speech_started = speech_started or now
+                    quiet_since = None
+                elif speech_started is not None:
+                    quiet_since = quiet_since or now
+
+                rec.AcceptWaveform(block)
+
+                if speech_started is None:
+                    if now - started > self.no_speech_timeout_s:
+                        break
+                else:
+                    if quiet_since and now - quiet_since >= self.silence_end_s:
+                        break
+                    if now - speech_started > self.max_s:
+                        break
+        finally:
+            proc.send_signal(signal.SIGINT)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:  # pragma: no cover - defensive
+                proc.kill()
+        if speech_started is None:
+            return ""
+        self._say("transcribing")
+        return _best_hypothesis(rec.FinalResult())
+
+    def transcribe(self, command: str = "", *, info: SceneInfo | None = None) -> Transcript:
+        text = self.listen(info)
+        reference = command or text
+        return Transcript(reference, text, word_error_rate(reference, text),
+                          source="vosk")
+
+
+def _rms(block: bytes) -> float:
+    """Root-mean-square level of a block of 16-bit mono PCM."""
+    if not block:
+        return 0.0
+    samples = np.frombuffer(block, dtype=np.int16).astype(np.float32)
+    return float(np.sqrt(np.mean(samples * samples))) if samples.size else 0.0
+
+
+def _best_hypothesis(payload: str) -> str:
+    """The best non-empty text from a Vosk result, N-best or plain.
+
+    Vosk returns ``{"alternatives": [...]}`` when N-best is on and ``{"text":
+    ...}`` otherwise; alternatives come ordered by confidence. ``[unk]`` tokens
+    are stripped, since they mark audio the grammar refused rather than words.
+    """
+    try:
+        data = json.loads(payload)
+    except (TypeError, ValueError):  # pragma: no cover - defensive
+        return ""
+    texts = ([a.get("text", "") for a in data.get("alternatives", [])]
+             if "alternatives" in data else [data.get("text", "")])
+    for text in texts:
+        cleaned = " ".join(w for w in text.split() if w != "[unk]").strip()
+        if cleaned:
+            return cleaned
+    return ""

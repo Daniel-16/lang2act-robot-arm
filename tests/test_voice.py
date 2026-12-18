@@ -284,3 +284,73 @@ def test_microphone_asr_scores_against_the_expected_sentence(monkeypatch, tmp_pa
     blind = asr.transcribe()
     assert blind.wer.wer == 0.0
     assert blind.reference == blind.text
+
+
+# --------------------------------------------------------------------------- #
+# Grammar-restricted recognition
+# --------------------------------------------------------------------------- #
+
+
+def test_grammar_is_valid_json_and_carries_the_unknown_token():
+    import json
+
+    grammar = json.loads(voice.command_grammar())
+    assert isinstance(grammar, list)
+    # Without [unk] the decoder must map every noise onto a legal command,
+    # so unrecognised speech silently becomes an action.
+    assert "[unk]" in grammar
+    for word in ("put", "cube", "bowl", "left", "all", "except"):
+        assert word in grammar
+
+
+def test_grammar_includes_the_scene_object_words():
+    robot = Robot.from_config(SceneConfig(seed=3))
+    grammar = voice.command_grammar(robot.info)
+    for word in ("red", "green", "blue", "cube", "bowl"):
+        assert word in grammar
+
+
+def test_best_hypothesis_prefers_a_real_command_over_unknown():
+    import json
+
+    payload = json.dumps({"alternatives": [
+        {"text": "[unk]"},
+        {"text": "put the red cube in the bowl"},
+    ]})
+    # The top hypothesis is pure [unk]; falling back to the next one is the
+    # whole reason N-best is switched on.
+    assert voice._best_hypothesis(payload) == "put the red cube in the bowl"
+
+
+def test_best_hypothesis_handles_plain_results_and_junk():
+    import json
+
+    assert voice._best_hypothesis(json.dumps({"text": "pick up the cube"})) == "pick up the cube"
+    assert voice._best_hypothesis(json.dumps({"text": ""})) == ""
+    assert voice._best_hypothesis("not json at all") == ""
+
+
+def test_best_hypothesis_strips_unknown_tokens_from_a_partial_match():
+    import json
+
+    payload = json.dumps({"text": "put the [unk] cube in the bowl"})
+    assert voice._best_hypothesis(payload) == "put the cube in the bowl"
+
+
+def test_rms_separates_silence_from_speech():
+    quiet = np.zeros(1600, dtype=np.int16).tobytes()
+    loud = (np.ones(1600, dtype=np.int16) * 6000).tobytes()
+    assert voice._rms(quiet) == 0.0
+    assert voice._rms(loud) == pytest.approx(6000, rel=0.01)
+    assert voice._rms(b"") == 0.0
+
+
+def test_vosk_model_discovery_prefers_an_explicit_path(tmp_path, monkeypatch):
+    monkeypatch.delenv("LANG2ACT_VOSK_MODEL", raising=False)
+    fake = tmp_path / "vosk-model-small-en-us-0.15"
+    (fake / "graph").mkdir(parents=True)
+    assert voice.vosk_model_dir(fake) == fake
+    # A directory without graph/ is not a model, however it is named.
+    bare = tmp_path / "vosk-model-broken"
+    bare.mkdir()
+    assert voice.vosk_model_dir(bare) != bare

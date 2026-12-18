@@ -28,7 +28,9 @@ openai = ["openai>=1.40"]
 video = ["imageio-ffmpeg>=0.4.9"]
 # Real speech. The synthetic WER channel, which is what the study measures with,
 # needs none of this.
-voice = ["faster-whisper>=1.0"]
+# vosk is the default: grammar-restricted decoding beats an open-vocabulary
+# model badly on short commands, and the small English model is 68 MB.
+voice = ["vosk>=0.3.45", "faster-whisper>=1.0"]
 # The open-vocabulary detector. Multi-hundred-megabyte weights and seconds per
 # frame on CPU; the default colour detector needs no download.
 vision = ["transformers>=4.40", "torch>=2.2"]
