@@ -1,0 +1,64 @@
+% ---------------------------------------------------------------------------
+% Lang2Act preprint: preamble
+% Two-column preprint, Times text (newtx), the common arXiv / IEEE house look.
+% ---------------------------------------------------------------------------
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{newtxtext}          % Times text: the most common preprint face
+\usepackage{newtxmath}          % matching maths
+\usepackage[varqu,varl]{zi4}    % Inconsolata for code, legible at small sizes
+\usepackage{microtype}
+
+\usepackage[letterpaper,margin=0.75in,columnsep=0.28in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[font=small,labelfont=bf,skip=5pt]{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{stfloats}
+\usepackage{balance}
+\usepackage[hidelinks,breaklinks]{hyperref}
+\usepackage[nocompress]{cite}
+
+% -- colours used by every figure, print-safe and greyscale-separable --------
+\definecolor{inkblue}{HTML}{2F5FD0}
+\definecolor{inkrust}{HTML}{C2410C}
+\definecolor{inkgreen}{HTML}{15803D}
+\definecolor{inkviolet}{HTML}{7C3AED}
+\definecolor{inkgrey}{HTML}{6B7280}
+\definecolor{panel}{HTML}{F4F5F7}
+\definecolor{rule}{HTML}{D8D8D8}
+
+% -- headings ---------------------------------------------------------------
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\itshape}{\thesubsubsection}{0.6em}{}
+\titlespacing*{\section}{0pt}{1.3ex plus .6ex minus .2ex}{0.7ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{1.0ex plus .5ex minus .2ex}{0.5ex plus .2ex}
+
+\setlist[itemize]{leftmargin=1.1em,topsep=2pt,itemsep=1.5pt,parsep=0pt}
+\setlist[enumerate]{leftmargin=1.4em,topsep=2pt,itemsep=1.5pt,parsep=0pt}
+
+\captionsetup[table]{position=top,skip=3pt}
+
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\ci}[3]{#1\,\textcolor{inkgrey}{\footnotesize[#2,\,#3]}}
+
+% a compact box for verbatim-ish transcript listings
+\usepackage{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\newtcolorbox{tbox}[1][]{enhanced,breakable,colback=panel,colframe=rule,
+  boxrule=0.4pt,arc=1pt,left=4pt,right=4pt,top=3pt,bottom=3pt,
+  fontupper=\ttfamily\scriptsize,#1}
+
+\pagestyle{plain}
+\hyphenation{per-cep-tion}

@@ -1,0 +1,104 @@
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.97\textwidth, height=5.6cm,
+  ybar=1.4pt, bar width=8pt,
+  ymin=0, ymax=112,
+  ytick={0,25,50,75,100},
+  yticklabel={\pgfmathprintnumber{\tick}\%},
+  ylabel={end-to-end success},
+  ylabel style={font=\small},
+  xmin=0.3, xmax=11.7,
+  xtick={1,2,3,4,5,6,7,8,9,10,11},
+  xticklabels={simple,paraphrase,relational,multi,ambiguous,infeasible,
+               long\_horizon,negation,counting,ordering,underspecified},
+  x tick label style={font=\scriptsize,rotate=25,anchor=east,xshift=1.5mm,yshift=-0.5mm},
+  y tick label style={font=\scriptsize},
+  axis lines=left,
+  ymajorgrids, grid style={rule,dashed,line width=0.3pt},
+  legend style={at={(0.985,0.96)},anchor=north east,font=\scriptsize,draw=rule,
+                fill=white,row sep=-1pt},
+  clip=false]
+
+\addplot+[fill=inkblue!78,draw=inkblue,
+  error bars/.cd, y dir=both, y explicit,
+  error bar style={inkgrey,line width=0.5pt}, error mark options={inkgrey,mark size=1.3pt}]
+table[x=x,y=y,y error plus=ep,y error minus=em] {
+x  y    ep   em
+1  100  0    13.8
+2  100  0    17.6
+3  100  0    17.6
+4  100  0    24.2
+5  100  0    29.9
+6  100  0    29.9
+};
+\addlegendentry{v1, 30 commands $\times$ 3 seeds ($n=90$)}
+
+\addplot+[fill=inkrust!78,draw=inkrust,
+  error bars/.cd, y dir=both, y explicit,
+  error bar style={inkgrey,line width=0.5pt}, error mark options={inkgrey,mark size=1.3pt}]
+table[x=x,y=y,y error plus=ep,y error minus=em] {
+x   y     ep    em
+1   100   0     17.6
+2   42.9  24.5  21.5
+3   11.1  21.7  8.0
+4   0     27.8  0
+5   100   0     27.8
+6   90    8.2   30.4
+7   0     19.4  0
+8   0     21.5  0
+9   0     21.5  0
+10  0     27.8  0
+11  0     24.2  0
+};
+\addlegendentry{v2, 146 commands $\times$ 1 seed ($n=146$)}
+\end{axis}
+\end{tikzpicture}
+\caption{What saturation looks like. The same non-language control, measuring
+the robot stack alone, scores 100\% on every category of v1 and exactly zero on
+five of the eleven categories of v2. Bars carry Wilson 95\% intervals; a zero
+bar with an upward whisker and no bar body is an upper bound, not a certainty.
+The two categories where the control still scores perfectly in v2,
+\code{simple} and \code{ambiguous}, are precisely the two that a regular
+expression can satisfy, and \code{ambiguous} is satisfied by the degenerate
+strategy of asking whenever uncertain, which is exactly why the
+\code{underspecified} category at the far right exists.}
+\label{fig:saturation}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\caption{Per-category success of the non-language control on both sets, with
+Wilson 95\% intervals. The control measures the robot stack with language
+understanding made free; it is not a language result. Partial credit for
+\code{long\_horizon} is the fraction of sub-tasks completed in sequence.}
+\label{tab:v1v2}
+\small
+\begin{tabular}{@{}lcrl@{}}
+\toprule
+\textbf{Category} & \textbf{Set} & \textbf{Pass / $n$} & \textbf{Rate (95\% CI)} \\
+\midrule
+all of v1        & v1 & 90 / 90  & \textbf{100.0\% [95.9, 100.0]} \\
+\midrule
+simple           & v2 & 18 / 18 & 100.0\% [82.4, 100.0] \\
+paraphrase       & v2 & 6 / 14  & 42.9\% [21.4, 67.4] \\
+relational       & v2 & 2 / 18  & 11.1\% [3.1, 32.8] \\
+multi            & v2 & 0 / 10  & 0.0\% [0.0, 27.8] \\
+ambiguous        & v2 & 10 / 10 & 100.0\% [72.2, 100.0] \\
+infeasible       & v2 & 9 / 10  & 90.0\% [59.6, 98.2] \\
+long\_horizon    & v2 & 0 / 16  & 0.0\% [0.0, 19.4] \\
+negation         & v2 & 0 / 14  & 0.0\% [0.0, 21.5] \\
+counting         & v2 & 0 / 14  & 0.0\% [0.0, 21.5] \\
+ordering         & v2 & 0 / 10  & 0.0\% [0.0, 27.8] \\
+underspecified   & v2 & 0 / 12  & 0.0\% [0.0, 24.2] \\
+\midrule
+\textbf{all of v2} & v2 & \textbf{45 / 146} & \textbf{30.8\% [23.9, 38.7]} \\
+\bottomrule
+\end{tabular}
+\\[3pt]
+\footnotesize
+Attribution on v2: 67 planner failures, 34 controller failures. Most common
+closed failure reasons: \code{not\_in\_target} (32), \code{nothing\_held} (7),
+\code{object\_dropped} (2).
+\end{table}

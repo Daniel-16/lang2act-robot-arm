@@ -138,7 +138,7 @@ Failure reasons are a closed vocabulary (`unreachable`, `motion_error`, `grasp_s
 Python ≥ 3.10, CPU-only Linux or macOS. No GPU needed anywhere.
 
 ```bash
-git clone <your-repo-url> lang2act && cd lang2act
+git clone https://github.com/Daniel-16/lang2act-robot-arm.git lang2act && cd lang2act
 git submodule update --init --depth 1 third_party/mujoco_menagerie
 
 make install          # venv + the package + dev tools

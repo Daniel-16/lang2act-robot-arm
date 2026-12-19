@@ -2,7 +2,7 @@
 
 **A tabletop benchmark in which speech, perception, planning and control are independently instrumented, so a failure can be localised to a layer and an error at one stage can be traced into the next.**
 
-Daniel Toba · [github.com/\<user\>/lang2act](https://github.com/)
+Daniel Oloruntoba · [github.com/Daniel-16/lang2act-robot-arm](https://github.com/Daniel-16/lang2act-robot-arm)
 
 ---
 

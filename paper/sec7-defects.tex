@@ -1,0 +1,44 @@
+\section{Three defects found while building the instrument}
+\label{sec:defects}
+
+This section is unusual in a paper and we have kept it deliberately. Three
+defects were found during construction. Each would have produced a confident and
+wrong published number. Each was caught by an automated check rather than by
+inspection. And each, which is the part worth noticing, made the system look
+\emph{better} than it was.
+
+\paragraph{A frozen perception snapshot.} Routing object poses through
+perception was first implemented by taking a static snapshot of believed poses
+at planning time and using it for the whole episode. Multi-object placement
+collapsed from 100\% to 0\%. The cause: after the first cube was placed, the
+second placement computed its free slot from positions that were now stale. The
+fix distinguishes the two backends properly. The oracle exposes \emph{no} pose
+source at all, so the skills read live simulator state; the camera backend
+re-renders whenever the simulator has advanced. The lesson generalises past this
+codebase: a snapshot is wrong even for an oracle, because an oracle that is
+correct at time zero is not thereby correct at time five.
+
+\paragraph{A robustness axis that did nothing.} The scene is lit by three light
+objects and, additionally, by MuJoCo's default headlight. The first
+implementation of the illumination sweep dimmed only the light objects. Every
+``dark'' condition was therefore fully lit, every detection succeeded, and the
+sweep would have reported, with intervals and significance tests attached, that
+illumination does not affect detection. That is a plausible-looking,
+publication-ready and completely false result, and it was caught only by a test
+that asserted darkness must cost something. Without the lighting fix, the entire
+C2 result in this paper, the cliff and the hallucinations and the propagation to
+task failure, would simply not exist.
+
+\paragraph{An interval that violated its own invariant.} The Wilson interval
+implementation returned, at $k = n$, an upper bound a few units in the last
+place below the point estimate, breaking the invariant
+$\text{low} \leq \text{point} \leq \text{high}$ that every table formatter in
+the codebase assumes. A floating-point detail, caught by a property test, in the
+one function whose entire purpose is to stop us overclaiming.
+
+\paragraph{The pattern.} All three defects biased in the flattering direction:
+a benchmark that looked solvable, a system that looked robust, and an interval
+that looked tighter than it was. None would have been visible in a summary
+table. This is the honest argument for layer-specific checks, and it is stronger
+than any argument we could make from the system's successes: the instrument
+caught its own builder three times.

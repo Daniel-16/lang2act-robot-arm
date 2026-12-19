@@ -1,0 +1,36 @@
+\section{Experimental setup}
+\label{sec:setup}
+
+All experiments run on four CPU cores with 14\,GB of RAM and no GPU. The scene
+is a Franka Emika Panda from the MuJoCo Menagerie \cite{menagerie,mujoco},
+built programmatically rather than from XML so that per-seed randomisation is
+trivial, standing at a table with three or four coloured cubes 4\,cm on a side
+and a white bowl. Inverse kinematics uses \code{mink}, solved offline and then
+tracked by a minimum-jerk trajectory, so that motion is deterministic given a
+seed.
+
+Three planners appear in the results, and conflating them would be a serious
+error, so we separate them explicitly.
+
+\begin{itemize}
+\item \textbf{\code{mock}}, a deterministic rule-based stand-in that
+pattern-matches commands rather than understanding them. \emph{It is not a
+language model.} It was written against the same categories it is scored on,
+and its success rate is a measurement of the \emph{robot stack} alone: inverse
+kinematics, grasping, placement, verification and goal checking, with language
+understanding made free. It is a control, never a result.
+\item \textbf{\code{deepseek-r1}} (7.6B, Q4\_K\_M quantisation) served locally
+by Ollama. This is what four CPU cores can afford. Planning latency is
+substantial, between 72\,s and 442\,s per episode depending on condition, and
+every response is cached on disk so that runs are resumable.
+\item \textbf{hosted frontier models} are supported through the same interface
+and are the obvious next subject, but no hosted-model numbers are reported here,
+because we have not run them. We flag this as the single most important
+limitation of the present work in Section~\ref{sec:limits}.
+\end{itemize}
+
+Where the \code{mock} control appears in a study, it is because the study
+measures a mechanism below the planner and the control is the right instrument
+for that. Where a study measures the planner itself, as C3 does, the control is
+useless by construction, since it ignores the observation entirely, and only the
+local model is reported.

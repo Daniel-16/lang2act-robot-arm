@@ -1,0 +1,35 @@
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[x=0.0068\columnwidth, y=1cm, font=\scriptsize]
+\foreach \v in {-50,-25,0,25,50}
+  {\draw[rule,dashed,line width=0.3pt] (\v,-0.10) -- (\v,3.25);
+   \node[text=inkgrey,anchor=north,font=\tiny] at (\v,-0.14) {$\v$};}
+\draw[inkgrey,line width=0.7pt] (0,-0.08) -- (0,3.32);
+\node[text=inkgrey,anchor=south,font=\tiny] at (0,3.34) {no change};
+\draw[inkgrey,line width=0.5pt] (-60,-0.08) -- (60,-0.08);
+
+\foreach \nm/\y/\pt/\lo/\hi/\col/\pv in {%
+  {\code{no\_scene}}/2.55/23.1/-13.4/52.3/inkblue/{0.234},
+  {\code{no\_spatial\_facts}}/1.50/15.4/-20.5/46.3/inkblue/{0.431},
+  {\code{shuffled\_names}}/0.45/-14.3/-51.3/23.0/inkrust/{0.299}}
+ {\node[anchor=south west,inner sep=0pt] at (-60,\y+0.12) {\nm};
+  \draw[\col,line width=1.2pt] (\lo,\y) -- (\hi,\y);
+  \draw[\col,line width=1.2pt] (\lo,\y-0.08) -- (\lo,\y+0.08);
+  \draw[\col,line width=1.2pt] (\hi,\y-0.08) -- (\hi,\y+0.08);
+  \filldraw[\col] (\pt,\y) circle (2.0pt);
+  \node[anchor=north,text=\col,font=\tiny,inner sep=1.5pt] at (\pt,\y-0.09) {$p=\pv$};}
+
+\node[text=inkgrey,anchor=north east,font=\tiny\itshape] at (-4,-0.46) {removing information hurt};
+\node[text=inkgrey,anchor=north west,font=\tiny\itshape] at (4,-0.46) {removing information helped};
+\node[anchor=north,font=\tiny] at (0,-0.78)
+  {change in success when the channel is cut (percentage points)};
+\end{tikzpicture}
+\caption{The C3 ablations expressed as differences, with Newcombe 95\%
+intervals on the difference itself. Every interval crosses zero, which is the
+honest summary: at 13 and 7 matched episodes this study cannot establish an
+effect size. What it can do, and what Table~\ref{tab:places} does, is identify
+the mechanism behind the direction. Two of the three point estimates sit on the
+side marked \emph{removing information helped}, which is not where a
+well-designed scene description is supposed to put them.}
+\label{fig:forest}
+\end{figure}

@@ -1,0 +1,177 @@
+\section{System}
+\label{sec:system}
+
+\subsection{Five layers, four places to cut}
+
+The system is a stack of five layers between an utterance and a change in the
+world, shown in Figure~\ref{fig:stack}. The property that makes it an
+instrument is stated as a rule and enforced by the code: anything above a line
+may be wrong without breaking anything below it. A corrupted transcript still
+produces a schema-valid plan. A wrong object pose still produces a motion the
+controller executes faithfully. Nothing silently repairs an upstream mistake,
+because a stack that quietly repairs mistakes cannot be used to measure how far
+mistakes travel.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  font=\footnotesize,
+  box/.style={draw=rule,fill=panel,rounded corners=1.5pt,text width=0.80\columnwidth,
+              align=center,inner sep=3.4pt,minimum height=7mm},
+  lbl/.style={font=\scriptsize\itshape,text=inkgrey},
+  cut/.style={inkrust,font=\scriptsize\bfseries},
+  ar/.style={-{Stealth[length=4pt]},draw=inkgrey,thick}]
+
+\node[box] (asr) {\textbf{Speech recognition}\\[-1pt]{\scriptsize allowed to be wrong}};
+\node[lbl,right=1.5mm of asr.east,anchor=west,rotate=90,yshift=-1mm] {};
+\node[box,below=5.5mm of asr] (perc) {\textbf{Perception} \; oracle $\mid$ camera\\[-1pt]{\scriptsize RGB-D $\rightarrow$ detections $\rightarrow$ poses}};
+\node[box,below=5.5mm of perc] (desc) {\textbf{Describer} \; believed state $\rightarrow$ text};
+\node[box,below=5.5mm of desc] (plan) {\textbf{Planner} (the language model)\\[-1pt]{\scriptsize allowed to be wrong}};
+\node[box,below=5.5mm of plan] (val) {\textbf{Validator} \; schema, object enum, limits};
+\node[box,below=5.5mm of val] (exec) {\textbf{Executor} \; verify every step, retry, re-plan};
+\node[box,below=5.5mm of exec] (skil) {\textbf{Skills} \; \code{move\_to grasp lift place release}\\[-1pt]{\scriptsize each proves its own postcondition}};
+\node[box,below=5.5mm of skil,fill=white] (sim) {\textbf{MuJoCo} \; Franka Panda, \code{mink} IK};
+
+\foreach \a/\b/\t in {asr/perc/transcript, perc/desc/believed poses,
+                      desc/plan/observation, plan/val/JSON, val/exec/validated plan,
+                      exec/skil/skill calls, skil/sim/joint targets}
+  {\draw[ar] (\a) -- node[lbl,right=0pt,pos=0.5,xshift=1mm]{\t} (\b);}
+
+\node[cut,left=1.5mm of asr.west,anchor=east,align=right] {C1\\cut};
+\node[cut,left=1.5mm of perc.west,anchor=east,align=right] {C2\\cut};
+\node[cut,left=1.5mm of desc.west,anchor=east,align=right] {C3\\cut};
+\end{tikzpicture}
+\caption{The stack, and the three places the harness cuts it. Each cut is an
+experiment: C1 corrupts the transcript at a chosen word error rate, C2 swaps
+ground-truth poses for camera estimates, and C3 removes channels of information
+from the text the planner is given. Everything below a cut is held
+bit-identical, so any difference in success is attributable to the cut and to
+nothing else.}
+\label{fig:stack}
+\end{figure}
+
+\subsection{The skill contract}
+
+The planner never emits joint angles, coordinates or new skill names. It may
+compose only the five skills in Table~\ref{tab:skills}, and it may name only
+objects the scene description lists. Each skill returns a pair
+\code{\{ok, reason\}} and, crucially, \emph{proves its own effect from simulator
+state} rather than assuming it.
+
+This matters more than it may appear. The common silent failure in a scripted
+manipulation pipeline is a gripper closing on empty air and the program
+proceeding as if it had grasped something. Here \code{grasp} requires contact on
+\emph{both} finger pads before it reports success, and \code{lift} requires the
+object to be both clear of the table and still held. Failure reasons are drawn
+from a closed vocabulary of eleven values, so that failures group into
+countable categories rather than accumulating as free text that no table can
+summarise.
+
+\begin{table}[t]
+\centering
+\caption{The five skills and the postcondition each one proves from simulator
+state before reporting success.}
+\label{tab:skills}
+\small
+\begin{tabular}{@{}p{0.27\columnwidth}p{0.64\columnwidth}@{}}
+\toprule
+\textbf{Skill} & \textbf{Postcondition checked} \\
+\midrule
+\code{move\_to} & tool centre point within 10\,mm of the commanded pose \\
+\code{grasp} & \emph{both} finger pads in contact; jaws not closed on air \\
+\code{lift} & object $\geq 3$\,cm clear of the table \emph{and} still held \\
+\code{place} & object horizontally inside the target \emph{and} still held \\
+\code{release} & object out of the gripper and settled inside the target \\
+\midrule
+\multicolumn{2}{@{}l@{}}{\textbf{Closed failure vocabulary} (11 values)}\\
+\multicolumn{2}{@{}p{0.93\columnwidth}@{}}{\code{\footnotesize unreachable, motion\_error, grasp\_slip, object\_dropped,
+place\_blocked, not\_in\_target, object\_stuck, unknown\_object, not\_graspable,
+already\_holding, nothing\_held}}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{The believed pose must drive the arm}
+\label{sec:believed}
+
+The single design decision that makes perception an experiment rather than a
+decoration is this: \code{Skills.\_pos}, the one chokepoint through which every
+commanded target position flows, is routed through perception, while
+postconditions and goal checks read \code{Skills.\_truth\_pos} instead.
+
+The consequence is that a 2\,cm pose error makes the fingers close on an edge
+and the grasp postcondition fail \emph{for real}, rather than merely corrupting
+a line of prompt text. The simulator, not the camera, decides whether the task
+succeeded. Without this split, a perception error could never cause a control
+failure, and the perception column of the results table would stay empty for a
+second and far less interesting reason than the one we intend.
+
+Perception is \emph{described} once per planning step and \emph{re-rendered}
+whenever the simulator has advanced. This is deliberately not closed-loop visual
+servoing, and we state the distinction rather than blurring it. A single frozen
+frame per episode would also be wrong, for a reason Section~\ref{sec:defects}
+records at some cost.
+
+\subsection{The scene description}
+
+The describer turns believed state into the text the planner reads. A
+representative observation is shown below. Note the final block, the
+\emph{spatial facts}, which precomputes distances and orderings so that the
+model is not asked to do arithmetic on coordinates. Whether that block helps is
+precisely the question Section~\ref{sec:c3} asks.
+
+\begin{tbox}
+Coordinates are in metres on the table surface (z = 0\\
+is the table top). The robot base is at x=0, y=0. +x\\
+points away from the base, +y is to the robot's left.\\
+Objects:\\
+- red\_cube: a red cube 4 cm on a side, at x=+0.436,\\
+\phantom{xx}y=-0.263, z=+0.020, on the table\\
+- green\_cube: a green cube 4 cm on a side, at\\
+\phantom{xx}x=+0.518, y=-0.149, z=+0.020, on the table\\
+- blue\_cube: a blue cube 4 cm on a side, at x=+0.461,\\
+\phantom{xx}y=+0.091, z=+0.020, on the table\\
+- bowl: a white bowl, inner radius 9 cm, rim 5 cm\\
+\phantom{xx}high, at x=+0.503, y=+0.302. Contains: nothing\\
+Gripper: holding nothing, jaw opening 8.0 cm.\\
+Spatial facts:\\
+- distance to bowl, nearest first: blue\_cube 0.215 m,\\
+\phantom{xx}green\_cube 0.451 m, red\_cube 0.569 m\\
+- from the robot's left to its right (decreasing y):\\
+\phantom{xx}blue\_cube, green\_cube, red\_cube\\
+- from farthest to nearest the base (decreasing x):\\
+\phantom{xx}green\_cube, blue\_cube, red\_cube
+\end{tbox}
+
+\subsection{The plan schema and the validator}
+
+The planner must return a single JSON object with status \code{plan},
+\code{clarify} or \code{infeasible}. Object names are checked against an
+enumeration built from the \emph{current} scene, so the model cannot reference
+a cube that does not exist. A \code{clarify} asks one question and nothing
+moves; an \code{infeasible} reports a reason and nothing moves. A plan that
+fails validation is rejected before the arm moves, the validation error is fed
+back to the model once, and a still-invalid plan is logged as a planner failure
+with the raw text retained.
+
+\subsection{The controlled speech channel}
+
+Real audio cannot be asked to sit at exactly 10\%, 20\% and 30\% word error
+rate, and a curve needs points one chooses. Speech therefore enters through a
+synthetic channel driven by a phonetic confusion table containing the
+substitutions a recogniser actually makes on this vocabulary
+(\emph{red}~$\rightarrow$~\emph{read}, \emph{bowl}~$\rightarrow$~\emph{ball},
+\emph{cube}~$\rightarrow$~\emph{cub}), partitioned into two deliberately
+disjoint halves:
+
+\begin{itemize}
+\item \textbf{content}: object nouns, colours and spatial relations, which are
+exactly the words the plan schema validates against;
+\item \textbf{function}: articles, prepositions and verbs, which raise word
+error rate without touching any reference the planner needs.
+\end{itemize}
+
+Comparing the two \emph{at matched word error rate} is the experiment. A live
+microphone path exists and runs the identical downstream pipeline, using
+grammar-restricted Vosk decoding, but it is a demonstration rather than the
+instrument, and we treat it accordingly.

@@ -13,7 +13,7 @@ PIP     := ./.venv/bin/pip
 RESULTS := results
 export MUJOCO_GL ?= egl
 
-.PHONY: all install test lint typecheck reproduce studies clean-results freeze help
+.PHONY: all install test lint typecheck reproduce studies figures paper clean-results freeze help
 
 help:
 	@grep -E '^[a-z-]+:' Makefile | sed 's/:.*//' | tr '\n' ' '; echo
@@ -59,6 +59,11 @@ reproduce: test
 
 figures:  ## publication figures (SVG + PDF) that need no language model
 	MUJOCO_GL=egl $(PY) scripts/figures.py
+
+paper:    ## build the preprint PDF (two pdflatex passes, no bibtex)
+	cd paper && pdflatex -interaction=nonstopmode lang2act-preprint.tex >/dev/null \
+	         && pdflatex -interaction=nonstopmode lang2act-preprint.tex >/dev/null
+	@echo "wrote paper/lang2act-preprint.pdf"
 
 studies:
 	./scripts/run_studies.sh

@@ -1,0 +1,94 @@
+\section{Introduction}
+
+Ask a robot arm to put the red cube in the bowl, and watch it fail. The
+interesting question is not whether it failed. The interesting question is
+\emph{where}.
+
+There are at least four candidate answers, and they are not interchangeable. The
+microphone and the speech recogniser may have delivered the word
+\emph{bread} where the speaker said \emph{red}. The camera may have missed the
+cube altogether, or placed it two centimetres from where it actually sits. The
+language model may have understood the command perfectly and then composed a
+plan that puts the cube politely in front of the bowl rather than inside it. Or
+every one of those stages may have worked, and the gripper may simply have
+closed on a corner and let go. Repairing each of these costs different money,
+different engineering time and different expertise. A headline figure of
+``78\% success'' tells an engineer none of it.
+
+This is not a hypothetical complaint about tidiness. It is a measurement
+problem that the field has begun to notice from the other direction. Recent
+surveys of vision-language-action model evaluation describe an
+\emph{evaluation bottleneck}: leading models now cluster above 98\% on the
+LIBERO benchmark, which has effectively exhausted its capacity to tell one
+system from another, and a family of successor benchmarks exists specifically
+to recover discriminating power along axes the original did not perturb
+\cite{vla-survey,libero-pro,libero-vifo,libero-mor}. More pointedly still, when
+the VLA-Arena authors deleted the language instruction from the input entirely,
+LIBERO performance fell by only about 28\% \cite{vla-arena}. The policies were
+leaning on visual and layout regularities rather than on the words. A benchmark
+that scores well with the instruction removed is not, whatever its name
+suggests, measuring instruction-following.
+
+Lang2Act takes the opposite design stance. Instead of adding capability and
+reporting one number, it adds \emph{instrumentation} and reports where the
+number came from. The governing rule throughout the system is a division of
+authority:
+
+\begin{quote}\itshape\small
+The language model decides \emph{what}. Deterministic code decides \emph{how}.
+The simulator decides \emph{whether it worked}. The evaluation harness decides
+\emph{who is to blame}.
+\end{quote}
+
+Every boundary between those authorities is a place the harness can cut, and
+every cut is an experiment. The result is a benchmark in which the three
+questions below have measurable answers rather than plausible-sounding ones.
+
+\subsection{Claims}
+
+\paragraph{C1: speech errors are not fungible.} Word error rate is a scalar, and
+treating it as one is a mistake. The plan schema validates object names against
+an enumeration built from the current scene, so an error landing on the word
+\emph{red} destroys the reference that validation depends on, while an error of
+identical magnitude landing on the word \emph{the} changes nothing downstream.
+We measure the two at matched word error rate and show the gap is total. We then
+show that a nearly free mitigation, constraining the transcript to the same
+object enumeration the planner already builds, recovers most of the loss.
+
+\paragraph{C2: the cost of a camera is zero until it is catastrophic.} Replacing
+simulator ground truth with rendered RGB-D and a detector is measurable
+end-to-end. Under clean conditions the cost is nil, because a 5\,mm pose error
+sits comfortably inside grasp tolerance. Under degradation it is not a gentle
+slope. Perception hallucinates confidently before it fails silently, and the
+layer attribution catches the resulting task failures as \emph{perception}
+failures even though every error message they emit belongs to the controller.
+
+\paragraph{C3: some of the planner's competence is not in the planner.} A
+measurable fraction of what looks like spatial reasoning is supplied by the
+scene description rather than by the model. Removing channels of that
+description, one at a time, quantifies which. The finding is stranger than
+anticipated: the description can be actively harmful.
+
+\subsection{Contributions}
+
+\begin{enumerate}[label=(\roman*)]
+\item A five-layer manipulation stack in which the \emph{believed} object pose,
+and only the believed pose, drives the arm, while ground truth alone judges the
+outcome. This single architectural chokepoint is what makes a perception error
+capable of causing a real grasp failure rather than merely a cosmetic one.
+\item Two frozen command sets. The second, of 146 commands, adds long-horizon,
+negation, counting, ordering and \emph{underspecified} categories after the
+first saturated. The \emph{underspecified} category is the mirror image of
+\emph{ambiguous}, and the pair together is the only construction in the set that
+can detect over-refusal.
+\item Three studies, each a single ablation axis over a frozen command set with
+everything below the planner held bit-identical, so that a difference in success
+is attributable to the thing that changed and to nothing else.
+\item An honest account, in Section~\ref{sec:defects}, of three defects found
+during construction, each of which would have produced a confident and wrong
+published number, and each of which flattered the system.
+\end{enumerate}
+
+Everything reported here is reproducible from a clean checkout. The test suite
+is 199 tests running in 18.2\,s with no GPU, no network and no OpenGL context
+required.

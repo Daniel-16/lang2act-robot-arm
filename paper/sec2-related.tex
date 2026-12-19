@@ -1,0 +1,63 @@
+\section{Related work}
+
+\paragraph{Language-conditioned manipulation benchmarks.} LIBERO
+\cite{libero} established the template that most subsequent work follows: a
+fixed set of tabletop tasks, a natural-language instruction per task, and a
+success rate per suite. Its own authors anticipated its eventual saturation,
+and saturation duly arrived. The successor benchmarks are instructive as a
+group. LIBERO-PRO \cite{libero-pro} perturbs objects, positions and phrasing to
+separate memorisation from competence. LIBERO-VIFO \cite{libero-vifo} tests
+whether models follow visual cues at all. LIBERO-MOR \cite{libero-mor} varies
+robustness across the pipeline. Each of these is, in effect, an argument that a
+single aggregate number was hiding something. Lang2Act agrees with the premise
+and differs in method: rather than constructing harder tasks and reporting a
+lower aggregate, it keeps the tasks and instruments the pipeline, so the
+decomposition is read off directly rather than inferred from a difference
+between suites.
+
+\paragraph{The instruction-indispensability result.} The most consequential
+recent finding for this paper is VLA-Arena's observation that removing the
+instruction from LIBERO costs only about 28\% of performance
+\cite{vla-arena}, echoed by instruction-indispensability work in the wider
+instruction-following literature \cite{instructmove}. If a benchmark can be
+largely solved without reading the command, the benchmark is measuring layout
+priors. Lang2Act makes this a first-class, built-in ablation rather than an
+external audit: \code{-{}-ablate no\_scene} removes the entire observation, and
+the harness reports the result in the same table as every other condition.
+Section~\ref{sec:c3} reports what happened when we ran it, which was not what we
+expected.
+
+\paragraph{Planning with language models.} SayCan \cite{saycan} scores
+enumerated candidate skills by multiplying a language-model likelihood with a
+learned affordance, choosing greedily one step at a time. Code as Policies
+\cite{cap} has the model emit executable Python against a skill API. Both are
+implemented here as baselines behind the same interface as the main system, so
+that everything below the planner is bit-identical and the conditions differ
+only in how a plan is produced. In simulation the SayCan affordance can be
+computed exactly rather than learned (reachable, graspable, gripper free), which
+makes our implementation stronger than the original rather than weaker, at the
+cost of one model call per step. A prior multi-agent study reports the
+code-writing approach failing completely in zero-shot settings \cite{malmm},
+which is a result worth confirming or contradicting.
+
+\paragraph{Long-horizon scoring.} CALVIN \cite{calvin} introduced scoring a
+chained instruction by the number of sub-tasks completed \emph{in sequence}
+rather than all-or-nothing. We adopt that convention for the
+\code{long\_horizon} category, for the reason CALVIN gives: an all-or-nothing
+score on a four-step chain mostly measures whether step one worked.
+
+\paragraph{Open-vocabulary perception.} The default detector here is a
+calibrated colour-threshold segmenter operating inside a depth-gated workspace
+volume. It is chosen for being free to run and measurably fragile, not for being
+a serious recognition system. An open-vocabulary path in the style of recent
+vision-language segmentation and tracking work \cite{openvocab} sits behind the
+same interface for hardware that can afford the weights.
+
+\paragraph{What is new here.} The individual ingredients are not novel. Verified
+skill postconditions, controlled ASR degradation, observation ablations and
+Wilson intervals all exist separately in the literature. The contribution is
+their composition into a single harness in which one experiment can inject an
+error at a chosen layer and read off, with an interval, how far it travelled. To
+our knowledge no existing language-conditioned manipulation benchmark reports
+speech, perception, planning and control as independently ablatable axes over
+one frozen command set.

@@ -1,0 +1,64 @@
+\section{Results}
+\label{sec:results}
+
+\subsection{The robot stack, and the saturation of v1}
+
+Before any language result can be trusted, the layers below the planner have to
+be shown to be sound, because a weak controller would contaminate every
+attribution above it.
+
+Inverse kinematics is accurate end-to-end, counting the solution and the servo
+that tracks it together, to a mean of \textbf{0.57\,mm} with a worst case of
+\textbf{1.25\,mm} over 100 sampled workspace targets, all 100 of which were
+reachable. Gravity compensation on the arm bodies accounts for most of that:
+without it the arm sags 6 to 8\,mm below its commanded pose, which is enough to
+turn a reliable grasp into an intermittent one.
+
+Perception, on the clean condition, estimates object positions to
+\textbf{5.39 $\pm$ 0.25\,mm} mean error over 8 scenes and 24 object estimates,
+with a worst case of 6.80\,mm and zero missed and zero hallucinated detections
+(Table~\ref{tab:accuracy}). That figure sits comfortably inside grasp
+tolerance, which is the only threshold that matters here: beyond roughly a
+centimetre, a perception error stops presenting as a perception failure and
+starts presenting as a controller failure.
+
+\begin{table}[t]
+\centering
+\caption{Accuracy of the layers below the planner. Pose error is measured
+against simulator ground truth; regions such as the bowl are static scene
+furniture with a known pose and are deliberately never scored, since claiming
+detection accuracy for them would be dishonest.}
+\label{tab:accuracy}
+\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+\textbf{Measurement} & \textbf{$n$} & \textbf{Mean} & \textbf{Max} \\
+\midrule
+\multicolumn{4}{@{}l@{}}{\emph{Inverse kinematics, tool centre point error}}\\
+sampled workspace targets & 100 & 0.57\,mm & 1.25\,mm \\
+\addlinespace[2pt]
+\multicolumn{4}{@{}l@{}}{\emph{Perception, pose error against ground truth}}\\
+\code{red\_cube}   & 8 & 6.02 $\pm$ 0.36\,mm & 6.80\,mm \\
+\code{green\_cube} & 8 & 4.99 $\pm$ 0.29\,mm & 5.52\,mm \\
+\code{blue\_cube}  & 8 & 5.17 $\pm$ 0.29\,mm & 5.95\,mm \\
+\textbf{all objects} & \textbf{24} & \textbf{5.39 $\pm$ 0.25\,mm} & \textbf{6.80\,mm} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+With those layers sound, the saturation result follows immediately. On v1 the
+\code{mock} control scores \textbf{90 out of 90}, that is
+\textbf{100.0\% [95.9, 100.0]}, across 30 commands and three seeds, with zero
+grasp failures. On v2 the same control scores \textbf{45 out of 146}, that is
+\textbf{30.8\% [23.9, 38.7]}. Figure~\ref{fig:saturation} and
+Table~\ref{tab:v1v2} give the breakdown, and the shape of that breakdown is the
+justification for v2 in a single picture: the control is perfect on
+\code{simple}, perfect on \code{ambiguous}, and scores exactly zero on
+\code{counting}, \code{negation}, \code{ordering}, \code{long\_horizon} and
+\code{underspecified}.
+
+The \code{underspecified} row deserves to be singled out, because it is the
+pathology the category was built to catch and it showed up in our own control on
+the first run. The scene contains exactly one cube. The control still answers
+``I could not tell which object you mean''. That is over-refusal, it scores
+0 out of 12, and no category in v1 could have seen it.

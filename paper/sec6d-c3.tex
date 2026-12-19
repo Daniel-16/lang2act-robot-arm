@@ -1,0 +1,193 @@
+\subsection{C3: where the competence actually lives}
+\label{sec:c3}
+
+The ablations in this study are pure transforms on the text the planner is
+given. Nothing below the planner changes. The question is how much of the
+system's apparent spatial competence is contributed by the model and how much by
+the describer that feeds it.
+
+The subject is \code{deepseek-r1} (7.6B, Q4\_K\_M) running locally. Each
+condition covers the same commands and seeds, and comparisons are made on
+\emph{matched cells} only, meaning the subset of episodes present in both the
+full condition and the ablated one, because the full-system run completed 13 of
+14 planned episodes and comparing unequal subsets would be an unforced error.
+
+\subsubsection{The headline, and the caveat that must come with it}
+
+Table~\ref{tab:c3} is the result. Removing the spatial-facts block
+\emph{raises} success by 15.4 percentage points. Removing the entire scene
+description, so that the model is told literally ``no scene information is
+available'', \emph{raises} success by 23.1 percentage points.
+
+Neither delta survives a two-proportion test at these sample sizes
+($p=0.431$ and $p=0.234$). We state that plainly and we do not round it away.
+With 13 matched episodes per condition the study is underpowered to establish
+the magnitude of an effect, and anyone citing a number from this table as an
+effect size will be citing noise.
+
+What the sample size cannot explain away is the \emph{direction combined with
+the mechanism}, and the mechanism turns out to be exact.
+
+\subsubsection{A single binary choice explains everything}
+
+The plan schema offers two forms of the \code{place} skill. One takes a target,
+\code{place(target="bowl")}, and puts the object inside it. The other takes a
+relation and a reference, \code{place(relation="in\_front\_of",
+reference="bowl")}, and puts the object at a fixed 12\,cm offset from it. For a
+command of the form ``put the red cube in the bowl'', the first form is correct
+and the second is wrong.
+
+Across \textbf{45 episodes} spanning the full system and all three ablation
+conditions, on every containment command, the correspondence is without
+exception:
+
+\begin{center}
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Form the model chose} & \textbf{Goal met} & \textbf{Goal unmet} \\
+\midrule
+\code{place(target=...)}   & \textbf{10} & 0 \\
+\code{place(relation=...)} & 0 & \textbf{35} \\
+no \code{place} at all     & 0 & 2 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Ten out of ten and nought out of thirty-five. The outcome of the task is
+determined entirely by which of two argument forms the model emitted, and by
+nothing else.
+
+Every one of those 35 failures took the shape shown below: five steps planned,
+five steps executed, five postconditions verified, and the goal unmet. The arm
+did exactly what it was told. It was told the wrong thing.
+
+\begin{tbox}
+command:  put the green cube in the bowl\\
+plan:     move\_to(green\_cube) $\cdot$ grasp(green\_cube)\\
+\phantom{plan:}     $\cdot$ lift(0.15)\\
+\phantom{plan:}     $\cdot$ place(relation="in\_front\_of",\\
+\phantom{plan:xxxxxxxxx}  reference="bowl")\\
+\phantom{plan:}     $\cdot$ release()\\
+steps:    5 / 5 verified\\
+goal:     green\_cube in\_bowl = False\\
+layer:    PLANNER
+\end{tbox}
+
+This is the attribution case that no aggregate metric can express. A success
+rate records a failure and stops. The layer breakdown states that control was
+sound and the plan was wrong, which is the actionable version of the same
+episode, and it is the difference between debugging a gripper and fixing a
+prompt.
+
+\subsubsection{Why removing information helped}
+
+With the mechanism identified, the direction of the ablation effect stops being
+a paradox and becomes an explanation. Table~\ref{tab:places} counts which form
+the model chose, by condition, on containment commands.
+
+Under the full system the model chose the relational form 8 times out of 9.
+With the spatial-facts block removed it chose it 5 times out of 8. With the
+entire scene description removed it chose it only 3 times out of 8, and chose
+the correct target form 5 times.
+
+The scene description ends with a block headed \emph{Spatial facts}, listing
+distances and left-to-right orderings. That block is relational language, placed
+immediately before the command, and the model appears to carry its framing into
+the plan it writes. Remove the block and the bias weakens. Remove the whole
+description and the bias largely disappears, because the model falls back on the
+prompt's own worked example, which uses the target form.
+
+The describer, in other words, was built to help the model reason about space,
+and on containment commands it instead primed the model towards the wrong tool.
+We note for completeness that the system prompt is complicit: it instructs the
+model that a pick and place is always
+\code{move\_to $\to$ grasp $\to$ lift $\to$ place(...) $\to$ release}, and the
+ellipsis in \code{place(...)} is doing unacknowledged work, since it never says
+which of the two forms belongs there.
+
+\subsubsection{What this does and does not license us to say}
+
+We make a narrow claim and refuse a broad one.
+
+The narrow claim, which the data supports: for this model, on this command set,
+the scene description measurably biased plan construction towards an incorrect
+argument form, and the effect was large enough to make removing the description
+look beneficial. The mechanism is identified exactly, is visible in the plan
+logs, and is reproducible from the cached responses.
+
+The broad claim, which we decline to make: that scene descriptions are generally
+harmful, or that this is a property of language-conditioned planning in general.
+A single 7.6B quantised model on 13 matched episodes cannot support that, and no
+amount of narrative confidence would change it. What the result does establish
+is that the instrument works. A benchmark reporting one aggregate number for
+this system would have shown a mediocre score and no explanation. The ablation
+axis plus the plan logs produced a specific, checkable, fixable diagnosis in a
+single afternoon.
+
+The complementary ablation points the same way from the other side.
+\code{shuffled\_names}, which renames \code{red\_cube} to \code{object\_1} and
+leaves colour only in prose, is the one condition that made things worse rather
+than better, 0 out of 7 against the full system's 1 out of 7, and under it the
+model chose the relational form in 8 cases out of 8. Grounding a referent and
+choosing an argument form are separate competences, and this benchmark can
+separate them.
+
+\begin{table}[t]
+\centering
+\caption{C3 ablation results on matched cells. A positive delta means success
+\emph{rose} when information was removed. No delta is statistically significant
+at these sample sizes: every interval on the difference crosses zero. The
+table is presented as a mechanism-finding instrument rather than as an
+effect-size estimate. Intervals on the difference use Newcombe's hybrid-score
+method, which is the correct companion to the Wilson intervals used elsewhere.}
+\label{tab:c3}
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}lccrcr@{}}
+\toprule
+\textbf{Channel cut} & \textbf{$n$} & \textbf{Ablated (95\% CI)} & \textbf{$\Delta$} & \textbf{CI on $\Delta$} & \textbf{$p$} \\
+\midrule
+\emph{none (full system)} & 13 & 46.2\% [23.2, 70.9] & \textit{n/a} & \textit{n/a} & \textit{n/a} \\
+\code{no\_spatial\_facts} & 13 & 61.5\% [35.5, 82.3] & $+15.4$ & $[-20.5, +46.3]$ & 0.431 \\
+\code{no\_scene} & 13 & 69.2\% [42.4, 87.3] & $+23.1$ & $[-13.4, +52.3]$ & 0.234 \\
+\midrule
+\emph{none (full system)} & \phantom{0}7 & 14.3\% [2.6, 51.3] & \textit{n/a} & \textit{n/a} & \textit{n/a} \\
+\code{shuffled\_names} & \phantom{0}7 & \phantom{0}0.0\% [0.0, 35.4] & $-14.3$ & $[-51.3, +23.0]$ & 0.299 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\caption{The mechanism, counted. Which form of \code{place} the model emitted on
+containment commands, by condition. On these commands the target form is correct
+and the relational form is wrong, and the correspondence with the outcome is
+exceptionless across all 45 episodes.}
+\label{tab:places}
+\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Condition} & \textbf{\code{target=} (correct)} & \textbf{\code{relation=} (wrong)} \\
+\midrule
+full system              & 1 & 8 \\
+\code{no\_spatial\_facts} & 3 & 5 \\
+\code{no\_scene}          & \textbf{5} & \textbf{3} \\
+\code{shuffled\_names}    & 0 & 8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsubsection{The planner in aggregate}
+
+For completeness, the same model on the v1 set scores 6 out of 19, that is
+31.6\% [15.4, 54.0], attributed as 10 planner failures and 3 controller
+failures, with a mean planning latency of 278\,s per episode. Its per-category
+profile is the signature of the mode error described above: 5 out of 5 on
+\code{relational}, where the relational form of \code{place} is the right one,
+and 1 out of 8 on \code{simple}, where it is not.
+
+A system that is perfect at the harder category and almost completely wrong at
+the easier one is not a system with a competence gradient. It is a system with a
+single systematic bug, and the shape of the per-category table is what makes
+that legible at a glance.

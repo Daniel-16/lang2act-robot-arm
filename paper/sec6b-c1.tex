@@ -1,0 +1,141 @@
+\subsection{C1: how far a transcription error travels}
+\label{sec:c1}
+
+The experiment holds word error rate fixed and varies only \emph{which words}
+the errors land on. Both channels draw from the same phonetic confusion table
+and are scored over the same commands, the same seeds and the same scenes.
+Everything below the transcript is bit-identical between conditions.
+
+The result, in Figure~\ref{fig:wer} and Table~\ref{tab:wer}, is about as
+separated as an experimental contrast can be. Corrupting function words costs
+\textbf{nothing at all}, at every rate tested up to 0.4: eleven of eleven
+conditions return 100.0\% [80.6, 100.0] with $p=1.000$. Corrupting content words
+at the very lowest rate tested, 0.05, already costs 62.5 percentage points
+($p<0.001$), and by 0.3 the task is destroyed completely, 0 out of 16.
+
+This is not a subtle effect requiring statistical care to see. It is the
+difference between a system that works and a system that does not, produced by
+two corruptions of identical magnitude. The mechanism is structural rather than
+linguistic: the plan schema validates object names against an enumeration built
+from the current scene, so an error on \emph{red} destroys a reference that
+validation depends on, while an error on \emph{the} passes through a pipeline
+that never consulted it.
+
+\paragraph{The mitigation.} Because the planner already builds a per-scene
+object enumeration, the same enumeration can be used to snap transcript tokens
+back to legal names before planning. This costs one pass over a handful of
+short strings. It recovers the condition at word error rate 0.05 from 37.5\% to
+87.5\%, which is no longer distinguishable from the clean baseline
+($p=0.144$), and the condition at 0.2 from 31.2\% to 93.8\% ($p=0.310$). At 0.3
+and above the correction helps substantially but no longer rescues the task,
+which is the honest shape of the curve: a repair applied after decoding can only
+fix what survived decoding.
+
+The correction is deliberately conservative. It refuses ambiguous matches and
+applies a tighter edit budget to short tokens, on the principle that inventing
+the wrong referent is worse than failing to resolve one. An earlier version
+without those guards rewrote ``put \textbf{de} red cube'' as ``put \textbf{red}
+red cube'', the mitigation causing exactly the harm it was added to prevent.
+
+\begin{tbox}
+reference:  "put the red cube in the bowl"\\
+heard:      "put the bread cub in the boll"  (WER 0.43)\\
+\phantom{heard:}     $\rightarrow$ clarify, task failed\\
+corrected:  "put the red cube in the bowl"\\
+\phantom{heard:}     $\rightarrow$ success
+\end{tbox}
+
+\paragraph{What this study does and does not show.} The planner here is the
+non-language control, and that choice has to be defended. The control is
+unusually brittle to word substitution, because it pattern-matches rather than
+reads, so the \emph{magnitude} of the content-channel collapse should be read as
+an upper bound rather than as a prediction for a language model, which would
+tolerate some substitutions by inference. What the control measures correctly,
+and what the claim actually rests on, is the \emph{contrast}: the function
+channel is not merely less damaging, it is exactly, identically free, because
+nothing downstream ever reads those words. No property of the planner can change
+that, and a language model would only move the content curve upward, never the
+function curve downward.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.99\columnwidth, height=5.4cm,
+  xlabel={word error rate}, ylabel={end-to-end success},
+  xlabel style={font=\small}, ylabel style={font=\small},
+  xmin=-0.025, xmax=0.44, ymin=-6, ymax=112,
+  xtick={0,0.05,0.1,0.2,0.3,0.4},
+  xticklabels={0,0.05,0.10,0.20,0.30,0.40},
+  x tick label style={font=\scriptsize,rotate=0,anchor=north},
+  ytick={0,25,50,75,100},
+  yticklabel={\pgfmathprintnumber{\tick}\%},
+  tick label style={font=\scriptsize},
+  axis lines=left,
+  ymajorgrids, grid style={rule,dashed,line width=0.3pt},
+  legend style={at={(0.5,-0.30)},anchor=north,font=\scriptsize,draw=rule,
+                legend columns=1,fill=white,row sep=-1pt},
+  clip=false]
+
+\addplot[inkgreen,line width=1.4pt,mark=*,mark size=1.9pt,mark options={fill=inkgreen}]
+  coordinates {(0,100)(0.05,100)(0.1,100)(0.2,100)(0.3,100)(0.4,100)};
+\addlegendentry{function words corrupted}
+
+\addplot[inkviolet,line width=1.2pt,dashed,mark=square*,mark size=1.7pt,mark options={solid,fill=inkviolet}]
+  coordinates {(0,100)(0.05,87.5)(0.1,75)(0.2,93.8)(0.3,37.5)(0.4,56.2)};
+\addlegendentry{content words, vocabulary-constrained}
+
+\addplot[inkrust,line width=1.4pt,mark=triangle*,mark size=2.3pt,mark options={fill=inkrust}]
+  coordinates {(0,100)(0.05,37.5)(0.1,43.8)(0.2,31.2)(0.3,0)(0.4,0)};
+\addlegendentry{content words corrupted}
+
+\node[font=\scriptsize,text=inkrust,anchor=west] at (axis cs:0.305,8) {task destroyed};
+\end{axis}
+\end{tikzpicture}
+\caption{Speech errors are not fungible. Three curves, one experiment: the same
+word error rate, the same confusion table, the same commands, differing only in
+which words the corruption is allowed to land on. Function-word corruption is
+free at every rate tested. Content-word corruption is close to fatal
+immediately. Constraining the transcript to the scene's own object vocabulary,
+which the planner builds anyway, returns the low-rate conditions to the
+baseline. Each point is 16 episodes; see Table~\ref{tab:wer} for intervals and
+significance.}
+\label{fig:wer}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{C1 in full. Sixteen episodes per condition, \code{simple} category,
+two seeds. The comparison column is a two-proportion test against the
+uncorrupted baseline in the first row.}
+\label{tab:wer}
+\small
+\begin{tabular}{@{}llr@{}}
+\toprule
+\textbf{Condition} & \textbf{Success (95\% CI)} & \textbf{vs base} \\
+\midrule
+clean baseline & 100.0\% [80.6, 100.0] & \textit{\footnotesize n/a} \\
+\midrule
+\multicolumn{3}{@{}l@{}}{\emph{content channel: nouns, colours, relations}}\\
+WER 0.05 & 37.5\% [18.5, 61.4] & $p<0.001$ \\
+WER 0.10 & 43.8\% [23.1, 66.8] & $p<0.001$ \\
+WER 0.20 & 31.2\% [14.2, 55.6] & $p<0.001$ \\
+WER 0.30 & \phantom{0}0.0\% [0.0, 19.4] & $p<0.001$ \\
+WER 0.40 & \phantom{0}0.0\% [0.0, 19.4] & $p<0.001$ \\
+\midrule
+\multicolumn{3}{@{}l@{}}{\emph{function channel: articles, prepositions, verbs}}\\
+WER 0.05 & 100.0\% [80.6, 100.0] & $p=1.000$ \\
+WER 0.10 & 100.0\% [80.6, 100.0] & $p=1.000$ \\
+WER 0.20 & 100.0\% [80.6, 100.0] & $p=1.000$ \\
+WER 0.30 & 100.0\% [80.6, 100.0] & $p=1.000$ \\
+WER 0.40 & 100.0\% [80.6, 100.0] & $p=1.000$ \\
+\midrule
+\multicolumn{3}{@{}l@{}}{\emph{content channel + vocabulary-constrained decoding}}\\
+WER 0.05 & 87.5\% [64.0, 96.5] & $p=0.144$ \\
+WER 0.10 & 75.0\% [50.5, 89.8] & $p=0.033$ \\
+WER 0.20 & 93.8\% [71.7, 98.9] & $p=0.310$ \\
+WER 0.30 & 37.5\% [18.5, 61.4] & $p<0.001$ \\
+WER 0.40 & 56.2\% [33.2, 76.9] & $p=0.003$ \\
+\bottomrule
+\end{tabular}
+\end{table}

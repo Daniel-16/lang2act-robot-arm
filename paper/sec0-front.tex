@@ -1,0 +1,52 @@
+\title{\vspace{-1.2em}\textbf{Lang2Act: Attributing Failure in Language-Conditioned\\[2pt]
+Robot Manipulation}\vspace{0.2em}}
+
+\author{%
+  \textbf{Daniel Oloruntoba}\\[2pt]
+  \normalsize Independent Researcher\\[1pt]
+  \normalsize\href{https://github.com/Daniel-16/lang2act-robot-arm}{\texttt{github.com/Daniel-16/lang2act-robot-arm}}
+}
+\date{\normalsize 19 December 2026}
+
+\twocolumn[
+\begin{@twocolumnfalse}
+\maketitle
+\begin{abstract}
+\noindent
+\small
+A robot that fails to put the red cube in the bowl has failed in one of at least
+four separate ways: it may have misheard the command, it may not have seen the
+cube, it may have planned to put the cube beside the bowl rather than inside it,
+or it may have planned correctly and dropped it. These four failures call for
+four different repairs, and the single aggregate success rate that the field
+almost universally reports distinguishes none of them. We present Lang2Act, a
+simulated tabletop manipulation benchmark built around attribution rather than
+aggregation. Speech, perception, planning and control are separately
+instrumented and separately ablatable, so that a failure can be assigned to a
+layer, and an error injected at one stage can be followed as it propagates into
+the next. We report four findings. First, transcription errors are not fungible:
+at a word error rate of 0.3, corruption confined to object references destroys
+the task completely (success $100\% \to 0\%$, $p<0.001$), while corruption of
+the same magnitude confined to function words costs exactly nothing
+($100\% \to 100\%$, $p=1.000$); constraining the transcript to the scene's own
+object vocabulary recovers most of the loss. Second, replacing simulator ground
+truth with a camera is free under clean conditions ($100\%$ against $100\%$,
+$n=90$ per condition) and then fails abruptly: at $0.15$ of nominal illumination
+the detector reports every object with confident, badly wrong poses, invents 161
+phantom objects across 24 episodes, and end-to-end success falls to
+$62.5\%$ ($p=0.001$), with the harness correctly naming perception as the
+responsible layer even though the proximate error messages all belong to the
+controller. Third, and most unexpectedly, removing the scene description
+entirely does not reduce a 7.6B local planner's success rate: it raises it by
+$23.1$ percentage points, because the description's spatial-facts block primes
+the model towards the wrong one of two argument forms. Across 45 episodes and
+four ablation conditions, a single binary choice inside the plan predicts the
+task outcome without a single exception. Fourth, every one of these numbers is
+reported with a Wilson score interval, because several of them are perfect
+scores over small samples, and the normal approximation would report certainty
+where there is none. Lang2Act is not a better manipulator. It is an instrument
+for finding out which part of one is broken.
+\end{abstract}
+\vspace{1.2em}
+\end{@twocolumnfalse}
+]

@@ -1,0 +1,125 @@
+\section{The benchmark}
+\label{sec:bench}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/contact-sheet.png}
+\caption{Eight episodes from the frozen command sets, each a real run with its
+own caption drawn from the episode log. Top row, from the left: a verified pick
+and place; a relational placement; a multi-object tidy, fifteen steps all
+verified; an ambiguous command, which produces a question and no motion. Bottom
+row: an infeasible command, refused with a reason and no motion; a spoken
+command at word error rate 0.4 recovered by vocabulary-constrained decoding; the
+same task driven by camera poses rather than simulator ground truth; and what
+the detector actually sees, which is colour segmentation inside a depth-gated
+workspace volume with per-object confidences. The two behaviours that move
+nothing, the question and the refusal, are scored as successes when the command
+warranted them.}
+\label{fig:sheet}
+\end{figure*}
+
+\subsection{Two frozen sets}
+
+\textbf{v1} contains 30 commands across six categories: simple placement,
+paraphrase, relational placement, multi-object, ambiguous (must ask, must not
+move) and infeasible (must refuse, must not move).
+
+\textbf{v2} contains 146 commands and exists because v1 saturated. With language
+understanding made free, by substituting a deterministic rule-based stand-in for
+the language model, the robot stack scores 90 out of 90 on v1. A set that a
+regular expression can solve completely can no longer separate one planner from
+another. Table~\ref{tab:sets} lists the five categories v2 adds, each chosen
+because it discriminates along an axis v1 cannot see.
+
+\begin{table}[t]
+\centering
+\caption{Composition of the two frozen command sets. The right-hand column gives
+the discriminating property each v2 category was added to expose.}
+\label{tab:sets}
+\small
+\begin{tabular}{@{}lrrp{0.38\columnwidth}@{}}
+\toprule
+\textbf{Category} & \textbf{v1} & \textbf{v2} & \textbf{What it catches} \\
+\midrule
+simple          & 8 & 18 & baseline containment \\
+paraphrase      & 6 & 14 & lexical variation of the referent \\
+relational      & 6 & 18 & relative placement \\
+multi           & 4 & 10 & repetition and free-slot reasoning \\
+ambiguous       & 3 & 10 & appropriate caution \\
+infeasible      & 3 & 10 & appropriate refusal \\
+\midrule
+long\_horizon   & 0 & 16 & chained sub-tasks, scored by sub-tasks completed in sequence \\
+negation        & 0 & 14 & ``everything except the red one''; over-inclusion is a failure, not a near miss \\
+counting        & 0 & 14 & ``two cubes''; both \emph{all} and \emph{one} are wrong \\
+ordering        & 0 & 10 & ``red before green'', checked against release order \\
+underspecified  & 0 & 12 & only one referent exists, so asking is over-caution \\
+\midrule
+\textbf{Total}  & \textbf{30} & \textbf{146} & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Underspecified, the mirror of ambiguous}
+
+Of the five additions, \code{underspecified} is the one worth arguing for at
+length, because it is the only construction in the set that can detect
+over-refusal.
+
+A system can score perfectly on \code{ambiguous} by the cheapest possible
+strategy: ask a clarifying question whenever anything is uncertain. That
+strategy is indistinguishable from genuine judgement as long as the only test is
+whether the system asks when it should. The \code{underspecified} category
+closes the loop. The scene contains exactly one cube. The command says
+``put the cube in the bowl''. There is nothing to ask about, and asking is a
+failure.
+
+The two categories together, and only together, separate appropriate caution
+from refusal to act. Over-refusal is a real deployment failure: a robot that
+asks a question every time it is addressed is not safe, it is useless. We
+report in Section~\ref{sec:results} that our own non-language control scores
+100\% on \code{ambiguous} and 0\% on \code{underspecified}, which is precisely
+the pathology the pair was built to expose.
+
+\subsection{Goals are independent of the executor}
+
+Goal checks read only the recorded final state of the simulation. They never
+consult the plan, the executor's own report, or whether the steps verified. This
+matters because the most interesting failure mode in the whole system is the one
+where every step verifies and the goal is nonetheless unmet, and a goal check
+that trusted the executor could not express it.
+
+Superlatives (``the cube nearest the bowl'') resolve against the \emph{starting}
+layout, so a goal is fixed before the episode runs and cannot drift as the robot
+moves things. A guard rejects degenerate cases, such as a goal resolving to its
+own reference object, before any run starts.
+
+\subsection{Attribution}
+
+Every failure is assigned to exactly one of three layers.
+
+\begin{itemize}
+\item \textbf{Perception}: the camera lost, moved or invented an object. In the
+oracle condition this column is empty by construction, which is a fact about the
+condition and not a result.
+\item \textbf{Planner}: a schema-invalid plan, a plan naming the wrong object,
+a wrong status (acting on an ambiguous command, refusing a feasible one), or
+\emph{every step verifying while the goal went unmet}.
+\item \textbf{Controller}: a sound plan the arm failed to carry out.
+\end{itemize}
+
+That fourth case under \emph{planner} is the one an aggregate metric cannot
+express at all, and Section~\ref{sec:c3} shows it is not a corner case: it is
+the dominant failure mode of the local model we tested.
+
+\subsection{Every rate carries an interval}
+
+Success rates here are binomial proportions over small samples, several of them
+at or near the boundary. Reporting 30 out of 30 under the normal approximation
+gives the interval $[1.0, 1.0]$, which claims certainty from thirty
+observations. That is the one claim this project must not make. Every rate is
+therefore reported with a \textbf{Wilson score interval}, which gives
+$[88.6, 100.0]$ for the same data, and comparisons between conditions carry a
+two-proportion test. At these sample sizes the question ``is this gap real, or
+is it ninety episodes of noise?'' has to be asked before anything is written
+down, and we ask it of our own headline results as readily as of anyone
+else's. Several of them do not survive it, and we say so.

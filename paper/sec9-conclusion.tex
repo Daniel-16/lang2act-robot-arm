@@ -1,0 +1,53 @@
+\section{Conclusion}
+
+Lang2Act is not a better manipulation system. It is an instrument for finding
+out which part of one is failing.
+
+The three studies illustrate what that buys. C1 shows that word error rate, used
+as a scalar, hides a total difference: corruption of content words is close to
+fatal at 0.05 while corruption of function words is exactly free at 0.4, and the
+mitigation follows directly from knowing which of the two you have. C2 shows
+that a camera costs nothing until it costs everything, and that the harness
+names perception as the responsible layer in a condition where every error
+message belongs to the controller. C3 shows that removing the scene description
+raised a local model's success rate, and then shows exactly why, in a table of
+45 episodes where a single binary choice inside the plan predicts the outcome
+without a single exception.
+
+None of these would be visible in an aggregate success rate. The first would be
+one number. The second would be a controller problem. The third would be a
+mediocre score with no explanation attached.
+
+The engineering that makes this possible is cheap relative to the clarity it
+buys: a single chokepoint for believed poses, ablations written as pure
+transforms on an observation, a closed vocabulary of failure reasons, goal
+checks that never consult the executor, and an interval on every rate. We would
+argue that the project's defects make the case better than its results do. On
+three occasions a plausible number was wrong in the direction that flattered the
+system, and on each occasion a layer-specific check caught what an aggregate
+score would have hidden.
+
+\paragraph{Future work.} In order: run a second and stronger planner, which
+converts a tool report into a finding by showing the instrument discriminates
+between subjects; exercise the open-vocabulary detector and compare its failure
+modes against the colour baseline, since the lighting cliff may be an artefact
+of colour thresholding rather than a general property of perception; add
+mid-episode correction (``no, the other one''), which v2 deliberately omits
+because the harness cannot yet deliver a second utterance into a running
+episode; and seek outside use of the command sets, because a benchmark that
+nobody else has run is a proposal rather than a benchmark.
+
+\section*{Reproducibility}
+
+The system is Apache-2.0 licensed. \code{make test} runs 199 tests in 18.2\,s
+with no GPU, no network and no OpenGL context. \code{make reproduce} regenerates
+every table in this paper that does not require a language model, in roughly
+fifteen minutes on four cores. \code{make studies} runs those that do, resuming
+from an on-disk response cache. Every number reported here is regenerated from
+logged episode records rather than transcribed by hand, so a figure in this
+paper cannot drift from the code that produced it.
+
+\section*{Acknowledgements}
+
+The Franka Emika Panda model is from MuJoCo Menagerie and carries its own
+licence.

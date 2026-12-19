@@ -1,0 +1,139 @@
+\subsection{C2: what a camera costs}
+\label{sec:c2}
+
+\paragraph{Under clean conditions, nothing.} Running the full v1 set with poses
+drawn from a rendered camera rather than from the simulator gives
+\textbf{100.0\% [95.9, 100.0]} against the oracle's identical
+\textbf{100.0\% [95.9, 100.0]}, over 90 episodes in each condition
+($p=1.000$). This is a real result and not a trivial one. It says that a
+5.39\,mm mean pose error is simply beneath the resolution of the task, and
+it establishes that the perception column in every subsequent table is empty
+because perception was correct, not because perception was bypassed.
+
+\paragraph{Under degradation, everything, and abruptly.} The interesting
+behaviour appears when illumination is swept. Figure~\ref{fig:cliff} shows two
+curves measured on the same axis: what the detector reports, and what the task
+achieves.
+
+Detection count, the quantity a naive monitor would watch, stays perfect at
+9 of 9 objects all the way down to 0.15 of nominal illumination. Pose error
+stays flat at under 7\,mm down to 0.25. Then, at 0.15, the detector finds every
+object it is supposed to find, reports a maximum pose error of
+\textbf{209.3\,mm}, and invents \textbf{14 phantom objects} that are not there.
+Only at 0.05 does it fail quietly, finding nothing at all.
+
+The phrase worth dwelling on is \emph{reports every object it is supposed to
+find}. A monitoring system that tracked detection counts, which is a common and
+reasonable thing to track, would see nothing wrong at exactly the illumination
+where the system became dangerous. Perception here does not degrade gracefully.
+It fails loudly, with confidence, before it fails silently.
+
+\paragraph{The cliff propagates.} The end-to-end consequence, measured over the
+\code{simple} category with three seeds and 24 episodes per condition, tracks
+the detector exactly. Success is 100.0\% [86.2, 100.0] at 1.0, 0.6, 0.4 and
+0.25 illumination, and falls to \textbf{62.5\% [42.7, 78.8]} at 0.15, a drop of
+37.5 percentage points with $p=0.001$. In those 24 episodes the detector
+recorded 12 missed detections and \textbf{161 hallucinations}, with a mean pose
+error of 64.7\,mm and a maximum of 479.1\,mm, and not one of the 24 episodes was
+perceptually clean.
+
+\paragraph{And the attribution works.} This is the part that justifies the
+instrumentation. Every one of the nine failures at 0.15 was reported by the
+skills using controller vocabulary: five \code{motion\_error} and four
+\code{unreachable}. Read as an aggregate, or even read through the closed
+failure reasons alone, this condition looks like a controller problem. The
+harness assigns all nine to \textbf{perception}, correctly, because it can see
+that the arm was commanded to a pose derived from a hallucinated object and
+executed that command faithfully.
+
+An engineer reading only the error messages would spend a week on the motion
+planner. An engineer reading Table~\ref{tab:c2} would check the lights.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.99\columnwidth, height=4.1cm,
+  ymin=-5, ymax=118, xmin=-0.5, xmax=5.5,
+  ylabel={detected / success},
+  ylabel style={font=\scriptsize},
+  xtick=\empty,
+  ytick={0,50,100}, yticklabel={\pgfmathprintnumber{\tick}\%},
+  tick label style={font=\scriptsize},
+  axis lines=left, ymajorgrids, grid style={rule,dashed,line width=0.3pt},
+  legend style={at={(0.02,0.22)},anchor=west,font=\scriptsize,draw=rule,
+                fill=white,row sep=-2pt},
+  name=top, clip=false]
+\addplot[inkblue,line width=1.4pt,mark=*,mark size=1.8pt]
+  coordinates {(0,100)(1,100)(2,100)(3,100)(4,100)(5,0)};
+\addlegendentry{objects detected by the camera}
+\addplot[inkrust,line width=1.3pt,dashed,mark=square*,mark size=1.6pt,mark options={solid}]
+  coordinates {(0,100)(1,100)(2,100)(3,100)(4,62.5)};
+\addlegendentry{end-to-end task success}
+\draw[inkrust,line width=0.4pt] (axis cs:4,100) -- (axis cs:4,62.5);
+\node[font=\scriptsize,text=inkrust,anchor=east] at (axis cs:3.92,66) {$-37.5$\,pts};
+\node[font=\scriptsize,text=inkgrey,anchor=north] at (axis cs:5,-8) {fails silently};
+\end{axis}
+
+\begin{axis}[
+  at={(top.south west)}, anchor=north west, yshift=-7mm,
+  width=0.99\columnwidth, height=4.1cm,
+  ymin=0, ymax=260, xmin=-0.5, xmax=5.5,
+  xlabel={illumination (fraction of nominal)},
+  ylabel={max pose error (mm)},
+  xlabel style={font=\small}, ylabel style={font=\scriptsize},
+  xtick={0,1,2,3,4,5}, xticklabels={1.0,0.6,0.4,0.25,0.15,0.05},
+  ytick={0,100,200},
+  tick label style={font=\scriptsize},
+  axis lines=left, ymajorgrids, grid style={rule,dashed,line width=0.3pt},
+  clip=false]
+\addplot[inkviolet,line width=1.4pt,mark=triangle*,mark size=2.2pt]
+  coordinates {(0,6.8)(1,6.8)(2,6.8)(3,7.0)(4,209.3)};
+\addplot[ybar,bar width=9pt,fill=inkgreen!30,draw=inkgreen]
+  coordinates {(4,209.3)};
+\node[font=\scriptsize,text=inkgreen,anchor=south] at (axis cs:4,215) {14 phantom objects};
+\node[font=\scriptsize,text=inkviolet,anchor=west] at (axis cs:0.1,36) {flat: 6.8\,mm};
+\end{axis}
+\end{tikzpicture}
+\caption{The lighting cliff. Upper panel: the detector reports every object it
+should, right up to the moment the task collapses. Lower panel: the pose error
+behind those confident reports rises by a factor of thirty at the same point,
+accompanied by phantom detections. Nothing here is a gentle slope. The system
+reports confident nonsense before it reports nothing, which is the worse of the
+two failure modes and the one a detection-count monitor cannot see.}
+\label{fig:cliff}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{C2 in full. Upper block: the whole v1 set under both perception
+backends. Lower block: the \code{simple} category under the camera backend as
+illumination falls, 24 episodes per row. The attribution column is the harness's
+own verdict, and it disagrees with the raw failure reasons, which were all
+controller-vocabulary.}
+\label{tab:c2}
+\small
+\setlength{\tabcolsep}{3.4pt}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+\textbf{Condition} & \textbf{Success (95\% CI)} & \textbf{Attrib.} & \textbf{$p$} \\
+\midrule
+oracle poses, v1 & 100.0\% [95.9, 100.0] & \textit{\footnotesize n/a} & \textit{\footnotesize n/a} \\
+camera poses, v1 & 100.0\% [95.9, 100.0] & \textit{\footnotesize n/a} & 1.000 \\
+\midrule
+\multicolumn{4}{@{}l@{}}{\emph{camera poses, \code{simple}, illumination swept}}\\
+1.00 & 100.0\% [86.2, 100.0] & \textit{\footnotesize n/a} & \textit{\footnotesize n/a} \\
+0.60 & 100.0\% [86.2, 100.0] & \textit{\footnotesize n/a} & 1.000 \\
+0.40 & 100.0\% [86.2, 100.0] & \textit{\footnotesize n/a} & 1.000 \\
+0.25 & 100.0\% [86.2, 100.0] & \textit{\footnotesize n/a} & 1.000 \\
+\textbf{0.15} & \textbf{62.5\% [42.7, 78.8]} & \textbf{9 perc.} & \textbf{0.001} \\
+\bottomrule
+\end{tabular}
+\\[3pt]
+\footnotesize
+At 0.15 the detector logged 12 missed detections and 161 hallucinations across
+24 episodes, mean pose error 64.7\,mm, maximum 479.1\,mm, with zero
+perceptually clean episodes. The nine task failures were reported by the skills
+as \code{motion\_error} ($\times 5$) and \code{unreachable} ($\times 4$), and
+assigned by the harness to perception.
+\end{table}
