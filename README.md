@@ -538,9 +538,6 @@ The preprint is archived on Zenodo with a permanent DOI:
 }
 ```
 
-The LaTeX source for the paper is in [`paper/`](./paper), and `make paper`
-rebuilds the PDF.
-
 ---
 
 ## License
