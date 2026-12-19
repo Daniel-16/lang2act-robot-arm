@@ -1,7 +1,7 @@
 \section{Three defects found while building the instrument}
 \label{sec:defects}
 
-This section is unusual in a paper and we have kept it deliberately. Three
+This section is unusual in a paper and I have kept it deliberately. Three
 defects were found during construction. Each would have produced a confident and
 wrong published number. Each was caught by an automated check rather than by
 inspection. And each, which is the part worth noticing, made the system look
@@ -34,11 +34,11 @@ implementation returned, at $k = n$, an upper bound a few units in the last
 place below the point estimate, breaking the invariant
 $\text{low} \leq \text{point} \leq \text{high}$ that every table formatter in
 the codebase assumes. A floating-point detail, caught by a property test, in the
-one function whose entire purpose is to stop us overclaiming.
+one function whose entire purpose is to stop me overclaiming.
 
 \paragraph{The pattern.} All three defects biased in the flattering direction:
 a benchmark that looked solvable, a system that looked robust, and an interval
 that looked tighter than it was. None would have been visible in a summary
 table. This is the honest argument for layer-specific checks, and it is stronger
-than any argument we could make from the system's successes: the instrument
+than any argument I could make from the system's successes: the instrument
 caught its own builder three times.

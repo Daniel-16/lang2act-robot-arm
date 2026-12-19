@@ -1,7 +1,7 @@
 \section{Limitations}
 \label{sec:limits}
 
-We state the boundary of what is claimed, in descending order of how much it
+I state the boundary of what is claimed, in descending order of how much it
 should worry a reader.
 
 \paragraph{One planner, and a small one.} The C3 results rest on a single 7.6B
@@ -11,11 +11,11 @@ on one subject has not been shown to discriminate between subjects, and
 discrimination is the entire claim. A second, stronger model is the single
 change that would most improve this work, and it is cheap: one single-seed pass
 over v2 is 146 episodes, which costs minutes through a hosted interface rather
-than the days that local inference on this hardware requires. We report what we
+than the days that local inference on this hardware requires. I report what I
 measured and decline to speculate about what a frontier model would do.
 
 \paragraph{Underpowered comparisons.} Several comparisons in Section~\ref{sec:c3}
-fail significance, and we have presented them as mechanism-finding rather than
+fail significance, and I have presented them as mechanism-finding rather than
 as effect sizes. The C1 and C2 contrasts are comfortably significant; the C3
 deltas are not. Reporting both in the same paper, with the same honesty, is the
 point.
@@ -23,13 +23,13 @@ point.
 \paragraph{Simulation only.} No hardware, no ROS, no transfer. Contact
 parameters are tuned for a stable simulation rather than matched to a physical
 Panda. The contribution is an instrumentation and evaluation claim, which does
-not require hardware to be valid. We make no policy-learning or transfer claim
+not require hardware to be valid. I make no policy-learning or transfer claim
 anywhere, and that discipline is what the defence depends on.
 
 \paragraph{The control is not a language result.} The \code{mock} planner
 appears in the saturation result and in C1 and C2. It is a regular expression,
 not a model, and its success rate measures the robot stack with language made
-free. We have tried to say so every time it appears. It is also unrepresentatively
+free. I have tried to say so every time it appears. It is also unrepresentatively
 brittle to word substitution, which is why C1's magnitudes are presented as an
 upper bound and its contrast as the claim.
 
@@ -40,7 +40,7 @@ open-vocabulary path exists behind the same interface but was not exercised
 here.
 
 \paragraph{Perception is not closed-loop.} Poses refresh between skills, not
-during trajectories. We state this rather than blurring it.
+during trajectories. I state this rather than blurring it.
 
 \paragraph{Narrow physics and geometry.} Rigid objects only, no learned
 components, no planned collision avoidance (motions are straight joint-space

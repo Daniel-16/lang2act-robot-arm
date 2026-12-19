@@ -20,7 +20,7 @@ description, so that the model is told literally ``no scene information is
 available'', \emph{raises} success by 23.1 percentage points.
 
 Neither delta survives a two-proportion test at these sample sizes
-($p=0.431$ and $p=0.234$). We state that plainly and we do not round it away.
+($p=0.431$ and $p=0.234$). I state that plainly and I do not round it away.
 With 13 matched episodes per condition the study is underpowered to establish
 the magnitude of an effect, and anyone citing a number from this table as an
 effect size will be citing noise.
@@ -100,15 +100,15 @@ prompt's own worked example, which uses the target form.
 
 The describer, in other words, was built to help the model reason about space,
 and on containment commands it instead primed the model towards the wrong tool.
-We note for completeness that the system prompt is complicit: it instructs the
+I note for completeness that the system prompt is complicit: it instructs the
 model that a pick and place is always
 \code{move\_to $\to$ grasp $\to$ lift $\to$ place(...) $\to$ release}, and the
 ellipsis in \code{place(...)} is doing unacknowledged work, since it never says
 which of the two forms belongs there.
 
-\subsubsection{What this does and does not license us to say}
+\subsubsection{What this does and does not license me to say}
 
-We make a narrow claim and refuse a broad one.
+I make a narrow claim and refuse a broad one.
 
 The narrow claim, which the data supports: for this model, on this command set,
 the scene description measurably biased plan construction towards an incorrect
@@ -116,7 +116,7 @@ argument form, and the effect was large enough to make removing the description
 look beneficial. The mechanism is identified exactly, is visible in the plan
 logs, and is reproducible from the cached responses.
 
-The broad claim, which we decline to make: that scene descriptions are generally
+The broad claim, which I decline to make: that scene descriptions are generally
 harmful, or that this is a property of language-conditioned planning in general.
 A single 7.6B quantised model on 13 matched episodes cannot support that, and no
 amount of narrative confidence would change it. What the result does establish

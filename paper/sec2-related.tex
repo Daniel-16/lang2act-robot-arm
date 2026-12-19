@@ -24,7 +24,7 @@ largely solved without reading the command, the benchmark is measuring layout
 priors. Lang2Act makes this a first-class, built-in ablation rather than an
 external audit: \code{-{}-ablate no\_scene} removes the entire observation, and
 the harness reports the result in the same table as every other condition.
-Section~\ref{sec:c3} reports what happened when we ran it, which was not what we
+Section~\ref{sec:c3} reports what happened when I ran it, which was not what I
 expected.
 
 \paragraph{Planning with language models.} SayCan \cite{saycan} scores
@@ -58,6 +58,6 @@ skill postconditions, controlled ASR degradation, observation ablations and
 Wilson intervals all exist separately in the literature. The contribution is
 their composition into a single harness in which one experiment can inject an
 error at a chosen layer and read off, with an interval, how far it travelled. To
-our knowledge no existing language-conditioned manipulation benchmark reports
+my knowledge no existing language-conditioned manipulation benchmark reports
 speech, perception, planning and control as independently ablatable axes over
 one frozen command set.

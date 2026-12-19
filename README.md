@@ -1,5 +1,10 @@
 # Lang2Act
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25428950.svg)](https://doi.org/10.5281/zenodo.25428950)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](./LICENSE)
+
+**Paper:** [Lang2Act: Attributing Failure in Language-Conditioned Robot Manipulation](https://doi.org/10.5281/zenodo.25428950) (preprint, Zenodo, 2026)
+
 **A simulated Franka Panda arm that takes a spoken or typed command, carries it out, and, crucially, tells you *which layer* got it wrong when it doesn't.**
 
 ![Demo reel](./docs/demo-reel.gif)
@@ -35,6 +40,7 @@ Language-conditioned manipulation is usually scored with a single aggregate succ
 - [Design decisions](#design-decisions)
 - [Limitations](#limitations)
 - [Troubleshooting](#troubleshooting)
+- [How to cite](#how-to-cite)
 - [License](#license)
 
 ---
@@ -514,6 +520,29 @@ Each cost time to discover, so it is written down.
 
 ---
 
+## How to cite
+
+The preprint is archived on Zenodo with a permanent DOI:
+
+> Oloruntoba, D. (2026). *Lang2Act: Attributing Failure in Language-Conditioned
+> Robot Manipulation*. Zenodo. [10.5281/zenodo.25428950](https://doi.org/10.5281/zenodo.25428950)
+
+```bibtex
+@misc{oloruntoba2026lang2act,
+  author    = {Oloruntoba, Daniel},
+  title     = {Lang2Act: Attributing Failure in Language-Conditioned Robot Manipulation},
+  year      = {2026},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.25428950},
+  url       = {https://doi.org/10.5281/zenodo.25428950}
+}
+```
+
+The LaTeX source for the paper is in [`paper/`](./paper), and `make paper`
+rebuilds the PDF.
+
+---
+
 ## License
 
-Apache 2.0; see [LICENSE](./LICENSE). The Franka Panda model is from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) and carries its own license.
+Apache 2.0; see [LICENSE](./LICENSE). The Franka Panda model is from [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie) and carries its own license. The preprint itself is CC BY 4.0, as deposited on Zenodo.
