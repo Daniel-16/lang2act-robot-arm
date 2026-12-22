@@ -81,3 +81,6 @@ llm_cache/
 
 # Private planning notes, kept local on purpose.
 docs/PREPRINT.md
+
+# --- Explainer video (local only) ---
+/video/
